@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Portal Civitas · E-Logbook</title>
+<style>
+:root{--bg:#eceff1;--pn:#fff;--tx:#14171c;--mu:#5d6672;--bd:#d3d8dd;--ok:#1a7f45;--no:#c62828;--am:#f2a900}
+@media(prefers-color-scheme:dark){:root{--bg:#0d1014;--pn:#171b21;--tx:#e8eaed;--mu:#9aa4b0;--bd:#2a3038;--ok:#2fb86b;--no:#ef5350}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.45 system-ui,sans-serif}
+main{max-width:520px;margin:0 auto;padding:16px;display:grid;gap:16px}h1{font-size:20px;margin:0}h2{font-size:16px;margin:0 0 8px}
+section{background:var(--pn);border:1px solid var(--bd);border-radius:10px;padding:14px}p{margin:4px 0;color:var(--mu)}
+label{display:block;margin-top:10px;color:var(--mu);font-size:14px}
+input,select,button{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--bd);border-radius:6px;padding:10px;width:100%;margin-top:4px}
+button{background:var(--tx);color:var(--bg);cursor:pointer;margin-top:14px}:focus-visible{outline:3px solid var(--am);outline-offset:1px}
+.msg{min-height:1.2em;margin-top:10px}.bad{color:var(--no)}.good{color:var(--ok)}
+.plat{display:inline-block;background:#111;color:#f5f5f0;border:3px solid #f5f5f0;outline:3px solid #111;border-radius:8px;padding:2px 14px;font:700 28px "Arial Narrow","Roboto Condensed",sans-serif;letter-spacing:.06em}
+</style></head><body><main>
+<h1>Portal Civitas</h1>
+<section><h2>Daftarkan plat nomor Anda</h2><p>Setelah disetujui admin, KTM Anda ditautkan ke plat ini di pos jaga.</p>
+<form id="f"><label>Nama lengkap<input name="nama" required></label>
+<label>Peran<select name="peran"><option>MAHASISWA</option><option>DOSEN</option><option>TENDIK</option></select></label>
+<label>NIM / NIDN / NIP<input name="nomor_induk" required></label>
+<label>Plat nomor<input name="plat_nomor" required placeholder="B 1122 RNW"></label>
+<label>Jenis kendaraan<select name="jenis"><option>MOTOR</option><option>MOBIL</option></select></label>
+<button>Kirim pendaftaran</button><div class="msg" id="m1" role="alert"></div></form></section>
+<section><h2>Cek status pendaftaran</h2>
+<form id="s"><label>NIM / NIDN / NIP<input name="nomor_induk" required></label>
+<label>Plat nomor<input name="plat_nomor" required></label><button>Cek status</button></form>
+<div class="msg" id="m2" role="status"></div></section>
+</main><script>
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+async function J(u,b){const r=await fetch('/api/v1/portal'+u,b?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}:{});
+ const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(typeof d.detail==='string'?d.detail:(d.detail?.[0]?.msg||'Input tidak valid'));return d}
+$('#f').onsubmit=async e=>{e.preventDefault();const m=$('#m1');
+ try{await J('/daftar',Object.fromEntries(new FormData(e.target)));e.target.reset();m.className='msg good';m.textContent='Terkirim. Cek statusnya di bawah setelah beberapa saat.'}
+ catch(x){m.className='msg bad';m.textContent=x.message}};
+$('#s').onsubmit=async e=>{e.preventDefault();const m=$('#m2'),q=new URLSearchParams(new FormData(e.target));
+ try{const d=await J('/status?'+q);const t={MENUNGGU:'Menunggu verifikasi admin.',DISETUJUI:d.kartu_terpasang?'Disetujui. Kartu KTM sudah aktif.':'Disetujui. Datang ke admin untuk menautkan KTM Anda.',DITOLAK:'Ditolak.'}[d.status_verifikasi];
+ m.className='msg';m.innerHTML=`<span class="plat">${esc(d.plat)}</span><p>${esc(d.nama)}: ${t} ${esc(d.catatan_admin||'')}</p>`}
+ catch(x){m.className='msg bad';m.textContent=x.message}};
+</script></body></html>
