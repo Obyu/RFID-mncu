@@ -1,0 +1,721 @@
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import sessionmaker
+from starlette.websockets import WebSocketDisconnect
+from app import main
+
+@pytest.fixture
+def client(testing_session_local):
+    def override_get_db():
+        db = testing_session_local()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    main.app.dependency_overrides[main.get_db] = override_get_db
+
+    # Pastikan setiap pengujian dimulai dari state bersih.
+    with main.ws_tickets_lock:
+        main.ws_tickets.clear()
+
+    main.clients.clear()
+
+    test_client = TestClient(main.app)
+
+    try:
+        yield test_client
+    finally:
+        main.app.dependency_overrides.pop(main.get_db, None)
+
+        with main.ws_tickets_lock:
+            main.ws_tickets.clear()
+
+        main.clients.clear()
+
+@pytest.fixture
+def testing_session_local(tmp_path):
+    # Database sementara khusus pengujian.
+    db_path = tmp_path / "test.db"
+
+    test_engine = create_engine(
+        f"sqlite:///{db_path}",
+        connect_args={"check_same_thread": False},
+    )
+
+    TestingSessionLocal = sessionmaker(
+        bind=test_engine,
+        expire_on_commit=False,
+    )
+
+    main.Base.metadata.create_all(bind=test_engine)
+
+    yield TestingSessionLocal
+
+    test_engine.dispose()
+
+
+@pytest.fixture
+def client(testing_session_local):
+    # Mengarahkan koneksi endpoint ke database pengujian.
+    def override_get_db():
+        db = testing_session_local()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    main.app.dependency_overrides[main.get_db] = override_get_db
+
+    # Tidak memakai context manager agar lifespan
+    # tidak menjalankan inisialisasi database utama.
+    test_client = TestClient(main.app)
+
+    yield test_client
+
+    main.app.dependency_overrides.pop(main.get_db, None)
+
+
+def buat_pengguna(
+    testing_session_local,
+    uid="A1B2C3D4",
+    aktif=True,
+    status="DISETUJUI",
+):
+    with testing_session_local() as db:
+        pengguna = main.Pengguna(
+            uid_rfid=uid,
+            peran="MAHASISWA",
+            nama="Pengguna Pengujian",
+            nomor_induk="TEST001",
+            plat_nomor="B1234XYZ",
+            jenis="MOTOR",
+            aktif=aktif,
+            status_verifikasi=status,
+        )
+
+        db.add(pengguna)
+        db.commit()
+
+
+def kirim_tap(client, uid):
+    return client.post(
+        "/api/v1/tap",
+        headers={"X-Device-Key": main.DEVICE_KEY},
+        json={
+            "device_code": "TEST-POS",
+            "uid": uid,
+        },
+    )
+
+
+def test_tap_masuk(client, testing_session_local):
+    buat_pengguna(testing_session_local)
+
+    response = kirim_tap(client, "A1B2C3D4")
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert data["action"] == "check_in"
+    assert data["reason"] is None
+    assert data["led"] == "green"
+
+    with testing_session_local() as db:
+        log = db.scalar(select(main.Log))
+
+        assert log.status == "DI_DALAM"
+        assert log.metode == "TAP"
+
+
+def test_tap_keluar(client, testing_session_local):
+    buat_pengguna(testing_session_local)
+
+    # Tap pertama untuk masuk.
+    kirim_tap(client, "A1B2C3D4")
+
+    # Tap kedua untuk keluar.
+    response = kirim_tap(client, "A1B2C3D4")
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert data["action"] == "check_out"
+    assert data["reason"] is None
+    assert data["led"] == "blue"
+
+    with testing_session_local() as db:
+        log = db.scalar(select(main.Log))
+
+        assert log.status == "SELESAI"
+        assert log.keluar is not None
+
+
+def test_kartu_tidak_dikenal(client, testing_session_local):
+    response = kirim_tap(client, "FFFFFFFF")
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert data["action"] == "deny"
+    assert data["reason"] == "unknown_card"
+
+    with testing_session_local() as db:
+        log = db.scalar(select(main.Log))
+
+        assert log.status == "DITOLAK"
+
+
+def test_akun_nonaktif(client, testing_session_local):
+    buat_pengguna(
+        testing_session_local,
+        aktif=False,
+    )
+
+    response = kirim_tap(client, "A1B2C3D4")
+
+    assert response.status_code == 200
+    assert response.json()["action"] == "deny"
+    assert response.json()["reason"] == "blocked"
+
+
+def test_akun_belum_verifikasi(client, testing_session_local):
+    buat_pengguna(
+        testing_session_local,
+        status="MENUNGGU",
+    )
+
+    response = kirim_tap(client, "A1B2C3D4")
+
+    assert response.status_code == 200
+    assert response.json()["action"] == "deny"
+    assert response.json()["reason"] == "not_verified"
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {},
+        {"X-Device-Key": "KUNCI-SALAH"},
+    ],
+)
+def test_tap_tanpa_kunci_mesin_ditolak(client, headers):
+    response = client.post(
+        "/api/v1/tap",
+        headers=headers,
+        json={
+            "device_code": "TEST-POS",
+            "uid": "A1B2C3D4",
+        },
+    )
+
+    assert response.status_code == 401
+
+
+def buat_petugas(testing_session_local, username, role):
+    with testing_session_local() as db:
+        petugas = main.Petugas(
+            username=username,
+            password_hash=main.hp("test123"),
+            nama=username,
+            role=role,
+            aktif=True,
+        )
+        db.add(petugas)
+        db.commit()
+
+
+def test_admin_bisa_melihat_pengguna(client, testing_session_local):
+    buat_petugas(testing_session_local, "admin", "ADMIN_IT")
+    buat_pengguna(testing_session_local)
+
+    response = client.get(
+        "/api/v1/admin/pengguna",
+        auth=("admin", "test123"),
+    )
+
+    assert response.status_code == 200
+    assert len(response.json()) == 1
+    assert response.json()[0]["nama"] == "Pengguna Pengujian"
+
+
+def test_satpam_ditolak_dari_endpoint_admin(client, testing_session_local):
+    buat_petugas(testing_session_local, "satpam", "SATPAM")
+
+    response = client.get(
+        "/api/v1/admin/pengguna",
+        auth=("satpam", "test123"),
+    )
+
+    assert response.status_code == 403
+
+
+def test_portal_bisa_mendaftarkan_pengguna(client):
+    response = client.post(
+        "/api/v1/portal/daftar",
+        json={
+            "nama": "Mahasiswa Portal",
+            "peran": "MAHASISWA",
+            "nomor_induk": "TEST2026",
+            "plat_nomor": "B 1234 XYZ",
+            "jenis": "MOTOR",
+        },
+    )
+
+    assert response.status_code == 201
+    assert response.json()["status_verifikasi"] == "MENUNGGU"
+
+    status = client.get(
+        "/api/v1/portal/status",
+        params={
+            "nomor_induk": "TEST2026",
+            "plat_nomor": "B 1234 XYZ",
+        },
+    )
+
+    assert status.status_code == 200
+    assert status.json()["nama"] == "Mahasiswa Portal"
+    assert status.json()["status_verifikasi"] == "MENUNGGU"
+
+
+def test_portal_menolak_plat_nomor_duplikat(client):
+    payload = {
+        "nama": "Mahasiswa Pertama",
+        "peran": "MAHASISWA",
+        "nomor_induk": "TEST001",
+        "plat_nomor": "B 1234 XYZ",
+        "jenis": "MOTOR",
+    }
+
+    pertama = client.post("/api/v1/portal/daftar", json=payload)
+    kedua = client.post(
+        "/api/v1/portal/daftar",
+        json={
+            **payload,
+            "nama": "Mahasiswa Kedua",
+            "nomor_induk": "TEST002",
+        },
+    )
+
+    assert pertama.status_code == 201
+    assert kedua.status_code == 409
+
+
+def test_admin_tautkan_uid_otomatis_menyetujui(client, testing_session_local):
+    buat_petugas(testing_session_local, "admin", "ADMIN_IT")
+
+    # Daftarkan pengguna melalui Portal.
+    client.post(
+        "/api/v1/portal/daftar",
+        json={
+            "nama": "Mahasiswa Pengujian",
+            "peran": "MAHASISWA",
+            "nomor_induk": "TEST003",
+            "plat_nomor": "B 5678 XYZ",
+            "jenis": "MOTOR",
+        },
+    )
+
+    # Ambil ID pengguna dari database testing.
+    with testing_session_local() as db:
+        pengguna = db.scalar(
+            select(main.Pengguna).where(
+                main.Pengguna.nomor_induk == "TEST003"
+            )
+        )
+        pengguna_id = pengguna.id
+
+    # Admin menautkan UID RFID.
+    response = client.patch(
+        f"/api/v1/admin/pengguna/{pengguna_id}",
+        auth=("admin", "test123"),
+        json={"uid_rfid": "A1B2C3D4"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["uid_rfid"] == "A1B2C3D4"
+    assert response.json()["status_verifikasi"] == "DISETUJUI"
+def test_admin_menolak_uid_duplikat(client, testing_session_local):
+    buat_petugas(testing_session_local, "admin", "ADMIN_IT")
+
+    # UID ini sudah dimiliki pengguna pertama.
+    buat_pengguna(testing_session_local)
+
+    response = client.post(
+        "/api/v1/admin/pengguna",
+        auth=("admin", "test123"),
+        json={
+            "nama": "Pengguna Kedua",
+            "peran": "MAHASISWA",
+            "nomor_induk": "TEST002",
+            "plat_nomor": "B4321XYZ",
+            "jenis": "MOTOR",
+            "uid_rfid": "A1B2C3D4",
+        },
+    )
+
+    assert response.status_code == 409
+
+
+def test_lupa_kartu_berhasil_mencatat_masuk(client, testing_session_local):
+    buat_petugas(testing_session_local, "satpam", "SATPAM")
+    buat_pengguna(testing_session_local)
+
+    response = client.post(
+        "/api/v1/lupa-kartu",
+        auth=("satpam", "test123"),
+        json={"plat_nomor": "B 1234 XYZ"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["action"] == "check_in"
+
+    with testing_session_local() as db:
+        log = db.scalar(select(main.Log))
+
+        assert log.status == "DI_DALAM"
+        assert log.metode == "LUPA_KARTU"
+        assert log.device == "POS-MANUAL"
+
+
+def test_tamu_berhasil_mencatat_masuk(client, testing_session_local):
+    buat_petugas(testing_session_local, "satpam", "SATPAM")
+
+    response = client.post(
+        "/api/v1/tamu",
+        auth=("satpam", "test123"),
+        json={
+            "nama_tamu": "Tamu Pengujian",
+            "plat_nomor": "B 5678 XYZ",
+            "jenis": "MOBIL",
+            "keperluan": "Kunjungan kampus",
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.json()["action"] == "check_in"
+
+    with testing_session_local() as db:
+        log = db.scalar(select(main.Log))
+
+        assert log.tipe == "TAMU"
+        assert log.status == "DI_DALAM"
+        assert log.metode == "TAMU"
+        assert log.keperluan == "Kunjungan kampus"
+
+
+def test_tamu_menolak_plat_yang_sudah_di_dalam(
+    client, testing_session_local
+):
+    buat_petugas(testing_session_local, "satpam", "SATPAM")
+
+    payload = {
+        "nama_tamu": "Tamu Pertama",
+        "plat_nomor": "B 5678 XYZ",
+        "jenis": "MOTOR",
+        "keperluan": "Kunjungan",
+    }
+
+    pertama = client.post(
+        "/api/v1/tamu",
+        auth=("satpam", "test123"),
+        json=payload,
+    )
+
+    kedua = client.post(
+        "/api/v1/tamu",
+        auth=("satpam", "test123"),
+        json=payload,
+    )
+
+    assert pertama.status_code == 200
+    assert kedua.status_code == 409
+
+
+def test_force_checkout_berhasil(client, testing_session_local):
+    buat_petugas(testing_session_local, "satpam", "SATPAM")
+    buat_pengguna(testing_session_local)
+
+    # Buat sesi parkir aktif melalui tap RFID.
+    masuk = kirim_tap(client, "A1B2C3D4")
+    assert masuk.status_code == 200
+    assert masuk.json()["action"] == "check_in"
+
+    with testing_session_local() as db:
+        log = db.scalar(
+            select(main.Log).where(main.Log.status == "DI_DALAM")
+        )
+        log_id = log.id
+
+    response = client.post(
+        "/api/v1/force-checkout",
+        auth=("satpam", "test123"),
+        json={
+            "log_id": log_id,
+            "catatan": "Kendaraan keluar manual",
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.json()["action"] == "check_out"
+
+    with testing_session_local() as db:
+        log = db.get(main.Log, log_id)
+
+        assert log.status == "SELESAI"
+        assert log.metode == "FORCE"
+        assert log.keluar is not None
+        assert log.petugas_keluar == "satpam"
+        assert log.catatan == "Kendaraan keluar manual"
+
+
+def test_riwayat_dan_statistik_parkir(client, testing_session_local):
+    buat_petugas(testing_session_local, "satpam", "SATPAM")
+    buat_pengguna(testing_session_local)
+
+    # Buat satu kendaraan masuk.
+    masuk = kirim_tap(client, "A1B2C3D4")
+    assert masuk.status_code == 200
+
+    # Periksa riwayat kendaraan di dalam.
+    riwayat = client.get(
+        "/api/v1/log",
+        auth=("satpam", "test123"),
+        params={
+            "status": "DI_DALAM",
+            "q": "Pengguna Pengujian",
+        },
+    )
+
+    assert riwayat.status_code == 200
+    assert len(riwayat.json()) == 1
+    assert riwayat.json()[0]["metode"] == "TAP"
+
+    # Periksa statistik parkir.
+    statistik = client.get(
+        "/api/v1/stats",
+        auth=("satpam", "test123"),
+    )
+
+    assert statistik.status_code == 200
+    assert statistik.json()["motor"] == 1
+    assert statistik.json()["mobil"] == 0
+    assert statistik.json()["overstay"] == 0
+def test_lupa_kartu_menolak_plat_tidak_terdaftar(
+    client, testing_session_local
+):
+    buat_petugas(testing_session_local, "satpam", "SATPAM")
+
+    response = client.post(
+        "/api/v1/lupa-kartu",
+        auth=("satpam", "test123"),
+        json={"plat_nomor": "B 9999 XYZ"},
+    )
+
+    assert response.status_code == 404
+
+
+def test_force_checkout_menolak_log_tidak_ditemukan(
+    client, testing_session_local
+):
+    buat_petugas(testing_session_local, "satpam", "SATPAM")
+
+    response = client.post(
+        "/api/v1/force-checkout",
+        auth=("satpam", "test123"),
+        json={
+            "log_id": 9999,
+            "catatan": "Pengujian kendaraan",
+        },
+    )
+
+    assert response.status_code == 404
+
+
+def test_force_checkout_menolak_sesi_yang_sudah_selesai(
+    client, testing_session_local
+):
+    buat_petugas(testing_session_local, "satpam", "SATPAM")
+    buat_pengguna(testing_session_local)
+
+    # Masuk.
+    kirim_tap(client, "A1B2C3D4")
+
+    # Keluar normal.
+    kirim_tap(client, "A1B2C3D4")
+
+    with testing_session_local() as db:
+        log = db.scalar(select(main.Log))
+        log_id = log.id
+
+    # Mencoba force checkout untuk sesi yang sudah selesai.
+    response = client.post(
+        "/api/v1/force-checkout",
+        auth=("satpam", "test123"),
+        json={
+            "log_id": log_id,
+            "catatan": "Percobaan kedua",
+        },
+    )
+
+    assert response.status_code == 404
+
+
+def test_admin_tanpa_login_ditolak(client):
+    response = client.get("/api/v1/admin/pengguna")
+
+    assert response.status_code == 401
+
+
+def test_unduh_csv_riwayat_parkir(client, testing_session_local):
+    buat_petugas(testing_session_local, "satpam", "SATPAM")
+    buat_pengguna(testing_session_local)
+
+    kirim_tap(client, "A1B2C3D4")
+
+    response = client.get(
+        "/api/v1/log.csv",
+        auth=("satpam", "test123"),
+    )
+
+    assert response.status_code == 200
+    assert "text/csv" in response.headers["content-type"]
+    assert "Pengguna Pengujian" in response.text
+
+def test_websocket_menolak_tiket_palsu(client):
+    with client.websocket_connect("/ws") as ws:
+        ws.send_text("TIKET-PALSU")
+
+        with pytest.raises(WebSocketDisconnect) as exc:
+            ws.receive_text()
+
+        assert exc.value.code == 1008
+
+
+def test_websocket_menolak_tiket_kedaluwarsa(
+    client, testing_session_local
+):
+    buat_petugas(testing_session_local, "satpam", "SATPAM")
+
+    response = client.post(
+        "/api/v1/ws-ticket",
+        auth=("satpam", "test123"),
+    )
+
+    assert response.status_code == 200
+
+    ticket = response.json()["ticket"]
+
+    # Simulasikan tiket sudah kedaluwarsa.
+    main.ws_tickets[ticket] = main.clock.monotonic() - 1
+
+    with client.websocket_connect("/ws") as ws:
+        ws.send_text(ticket)
+
+        with pytest.raises(WebSocketDisconnect) as exc:
+            ws.receive_text()
+
+        assert exc.value.code == 1008
+
+
+def test_websocket_menolak_tiket_yang_dipakai_ulang(
+    client, testing_session_local
+):
+    buat_petugas(testing_session_local, "satpam", "SATPAM")
+
+    response = client.post(
+        "/api/v1/ws-ticket",
+        auth=("satpam", "test123"),
+    )
+
+    assert response.status_code == 200
+    ticket = response.json()["ticket"]
+
+    # Penggunaan pertama harus berhasil.
+    with client.websocket_connect("/ws") as ws:
+        ws.send_text(ticket)
+
+        konfirmasi = ws.receive_json()
+
+        assert konfirmasi == {"type": "authenticated"}
+        assert ticket not in main.ws_tickets
+
+    # Penggunaan kedua harus ditolak.
+    with client.websocket_connect("/ws") as ws:
+        ws.send_text(ticket)
+
+        with pytest.raises(WebSocketDisconnect) as exc:
+            ws.receive_text()
+
+        assert exc.value.code == 1008
+
+def test_password_hash_menggunakan_salt_acak():
+    password = "PasswordPengujian123!"
+
+    hash_pertama = main.hp(password)
+    hash_kedua = main.hp(password)
+
+    assert hash_pertama != hash_kedua
+
+    assert main.verify_password(password, hash_pertama)
+    assert main.verify_password(password, hash_kedua)
+
+    assert not main.verify_password(
+        "password-salah",
+        hash_pertama,
+    )
+
+
+def test_login_migrasi_hash_password_lama(
+    client, testing_session_local
+):
+    username = "admin_lama"
+    password = "PasswordLama123!"
+
+    hash_lama = main.hashlib.pbkdf2_hmac(
+        "sha256",
+        password.encode("utf-8"),
+        b"elogbook",
+        100_000,
+    ).hex()
+
+    with testing_session_local() as db:
+        db.add(
+            main.Petugas(
+                username=username,
+                password_hash=hash_lama,
+                nama="Admin Lama",
+                role="ADMIN_IT",
+                aktif=True,
+            )
+        )
+        db.commit()
+
+    response = client.get(
+        "/api/v1/admin/pengguna",
+        auth=(username, password),
+    )
+
+    assert response.status_code == 200
+
+    with testing_session_local() as db:
+        petugas = db.scalar(
+            select(main.Petugas).where(
+                main.Petugas.username == username
+            )
+        )
+
+        assert petugas.password_hash != hash_lama
+        assert petugas.password_hash.startswith("pbkdf2_sha256$")
+        assert main.verify_password(
+            password,
+            petugas.password_hash,
+        )
+
+def test_ws_ticket_tanpa_login_ditolak(client):
+    response = client.post("/api/v1/ws-ticket")
+
+    assert response.status_code == 401

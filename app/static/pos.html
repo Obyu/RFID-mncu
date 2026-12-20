@@ -63,7 +63,48 @@ document.querySelectorAll('.tabs [data-t]').forEach(b=>b.onclick=()=>{tab=b.data
 $('#q').oninput=load;
 $('#bMalam').onclick=e=>{document.body.classList.toggle('malam');e.target.setAttribute('aria-pressed',document.body.classList.contains('malam'))};
 document.addEventListener('click',e=>{if(!e.target.closest('dialog,#q,button,a'))$('#rfid').focus()});
-function conn(){const w=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws');
- w.onmessage=m=>{const e=JSON.parse(m.data);if(e.device!=='POS-01')show(e);load()};w.onclose=()=>setTimeout(conn,2000)}
+async function conn(){
+ try {
+   // Minta tiket melalui endpoint yang membutuhkan login.
+   const r = await fetch('/api/v1/ws-ticket', {
+     method: 'POST',
+     credentials: 'same-origin'
+   });
+
+   const d = await r.json().catch(() => ({}));
+
+   if (!r.ok || !d.ticket) {
+     throw new Error(d.detail || 'Gagal mendapatkan tiket WebSocket');
+   }
+
+   const w = new WebSocket(
+     (location.protocol === 'https:' ? 'wss://' : 'ws://')
+     + location.host + '/ws'
+   );
+
+   // Kirim tiket saat koneksi terbuka.
+   w.onopen = () => {
+     if (w.readyState === WebSocket.OPEN) {
+       w.send(d.ticket);
+     }
+   };
+
+    w.onmessage = m => {
+    const e = JSON.parse(m.data);
+
+    // Abaikan pesan konfirmasi autentikasi.
+    if (e.type === 'authenticated') return;
+
+    if (e.device !== 'POS-01') show(e);
+    load();
+    };
+
+   w.onclose = () => setTimeout(conn, 2000);
+
+ } catch (e) {
+   $('#err').textContent = 'WebSocket: ' + e.message;
+   setTimeout(conn, 5000);
+ }
+}
 conn();load();setInterval(load,30000);$('#rfid').focus();
 </script></body></html>

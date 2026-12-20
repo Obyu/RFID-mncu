@@ -1,7 +1,10 @@
 """E-Logbook Parkir RFID (tanpa saldo/tarif, KTM + plat jadi satu data).
 Jalankan: uvicorn main:app --host 0.0.0.0 --port 8000
 """
-import csv, hashlib, io, os, re, secrets
+import base64, binascii, csv, hashlib, io, os, re, secrets
+import asyncio
+import time as clock
+from threading import Lock
 from contextlib import asynccontextmanager
 from datetime import date, datetime, time
 from typing import Literal
@@ -69,7 +72,81 @@ class Petugas(Base):
 
 
 # ---------- Helper ----------
-hp = lambda s: hashlib.pbkdf2_hmac("sha256", s.encode(), b"elogbook", 100_000).hex()
+
+PASSWORD_ITERATIONS = 600_000
+
+
+def hp(password: str) -> str:
+    """Membuat hash password dengan salt acak."""
+    salt = secrets.token_bytes(16)
+
+    digest = hashlib.pbkdf2_hmac(
+        "sha256",
+        password.encode("utf-8"),
+        salt,
+        PASSWORD_ITERATIONS,
+    )
+
+    salt_text = base64.urlsafe_b64encode(salt).decode().rstrip("=")
+    digest_text = base64.urlsafe_b64encode(digest).decode().rstrip("=")
+
+    return (
+        f"pbkdf2_sha256${PASSWORD_ITERATIONS}"
+        f"${salt_text}${digest_text}"
+    )
+
+
+def verify_password(password: str, stored_hash: str) -> bool:
+    """Memeriksa hash baru dan mendukung hash lama untuk migrasi."""
+
+    if not stored_hash:
+        return False
+
+    # Format hash baru.
+    if stored_hash.startswith("pbkdf2_sha256$"):
+        try:
+            scheme, iterations_text, salt_text, digest_text = (
+                stored_hash.split("$")
+            )
+
+            if scheme != "pbkdf2_sha256":
+                return False
+
+            iterations = int(iterations_text)
+
+            if not 100_000 <= iterations <= 2_000_000:
+                return False
+
+            salt = base64.urlsafe_b64decode(
+                salt_text + "=" * (-len(salt_text) % 4)
+            )
+
+            expected = base64.urlsafe_b64decode(
+                digest_text + "=" * (-len(digest_text) % 4)
+            )
+
+            actual = hashlib.pbkdf2_hmac(
+                "sha256",
+                password.encode("utf-8"),
+                salt,
+                iterations,
+            )
+
+            return secrets.compare_digest(actual, expected)
+
+        except (ValueError, TypeError, binascii.Error):
+            return False
+
+    # Format lama: salt statis b"elogbook", 100.000 iterasi.
+    legacy_hash = hashlib.pbkdf2_hmac(
+        "sha256",
+        password.encode("utf-8"),
+        b"elogbook",
+        100_000,
+    ).hex()
+
+    return secrets.compare_digest(stored_hash, legacy_hash)
+
 
 def cek_uid(x):
     if x is None or x.strip() == "": return None
@@ -93,8 +170,17 @@ basic = HTTPBasic()
 def login(*roles):
     def dep(c: HTTPBasicCredentials = Depends(basic), db: Session = Depends(get_db)):
         p = db.scalar(select(Petugas).where(Petugas.username == c.username, Petugas.aktif))
-        if not p or not secrets.compare_digest(p.password_hash, hp(c.password)):
-            raise HTTPException(401, "Login salah", headers={"WWW-Authenticate": "Basic"})
+        if not p or not verify_password(c.password, p.password_hash):
+            raise HTTPException(
+                401,
+                "Login salah",
+                headers={"WWW-Authenticate": "Basic"},
+            )
+
+        # Migrasi otomatis hash lama setelah login berhasil.
+        if not p.password_hash.startswith("pbkdf2_sha256$"):
+            p.password_hash = hp(c.password)
+            db.commit()
         if p.role not in roles: raise HTTPException(403, "Tidak punya akses")
         return p
     return dep
@@ -108,6 +194,9 @@ def tap_auth(x_device_key: str | None = Header(None), c: HTTPBasicCredentials | 
     raise HTTPException(401, "X-Device-Key salah", headers={"WWW-Authenticate": "Basic"})
 
 clients: set[WebSocket] = set()
+
+ws_tickets: dict[str, float] = {}
+ws_tickets_lock = Lock()
 async def push(ev):
     for w in list(clients):
         try: await w.send_json(ev)
@@ -203,12 +292,62 @@ def pos(_=Depends(pos_user)): return page("pos.html")
 @app.get("/admin", include_in_schema=False)
 def admin(_=Depends(admin_user)): return page("admin.html")
 
-@app.websocket("/ws")  # TODO: amankan dengan token sebelum produksi
+@app.post("/api/v1/ws-ticket")
+def buat_ws_ticket(_=Depends(pos_user)):
+    now = clock.monotonic()
+    ticket = secrets.token_urlsafe(32)
+
+    with ws_tickets_lock:
+        # Bersihkan tiket yang sudah kedaluwarsa.
+        expired = [
+            key for key, expiry in ws_tickets.items()
+            if expiry <= now
+        ]
+
+        for key in expired:
+            ws_tickets.pop(key, None)
+
+        ws_tickets[ticket] = now + 30
+
+    return {
+        "ticket": ticket,
+        "expires_in": 30
+    }
+
+@app.websocket("/ws")
 async def ws(w: WebSocket):
-    await w.accept(); clients.add(w)
+    await w.accept()
+
+    # Klien harus mengirim tiket dalam waktu 5 detik.
     try:
-        while True: await w.receive_text()
-    except WebSocketDisconnect: clients.discard(w)
+        ticket = await asyncio.wait_for(
+            w.receive_text(),
+            timeout=5
+        )
+    except asyncio.TimeoutError:
+        await w.close(code=1008)
+        return
+    except WebSocketDisconnect:
+        return
+
+    # Ambil dan hapus tiket agar tidak bisa dipakai ulang.
+    with ws_tickets_lock:
+        expiry = ws_tickets.pop(ticket, None)
+
+    if expiry is None or expiry <= clock.monotonic():
+        await w.close(code=1008)
+        return
+
+    clients.add(w)
+
+    try:
+        # Konfirmasi bahwa tiket berhasil diverifikasi.
+        await w.send_json({"type": "authenticated"})
+
+        while True:
+            await w.receive_text()
+    except WebSocketDisconnect:
+        clients.discard(w)
 
 @app.post("/api/v1/tap")
 async def tap(b: TapIn, db: Session = Depends(get_db), _=Depends(tap_auth)):
@@ -299,7 +438,10 @@ def buat(b: PenggunaIn, db: Session = Depends(get_db), _=Depends(admin_user)):
 def ubah(pid: int, b: PenggunaUbah, db: Session = Depends(get_db), _=Depends(admin_user)):
     u = db.get(Pengguna, pid)
     if not u: raise HTTPException(404, "Data tidak ditemukan")
-    return simpan(db, u, b.model_dump(exclude_unset=True))
+    data = b.model_dump(exclude_unset=True)
+    if data.get("uid_rfid") and u.status_verifikasi == "MENUNGGU" and "status_verifikasi" not in data:
+        data["status_verifikasi"] = "DISETUJUI"  # KTM ditautkan = admin sudah melihat KTM langsung
+    return simpan(db, u, data)
 
 
 # ----- Portal civitas (publik, tanpa login) -----
