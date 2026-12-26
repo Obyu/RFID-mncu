@@ -8,7 +8,7 @@ from threading import Lock
 from contextlib import asynccontextmanager
 from datetime import date, datetime, time
 from typing import Literal
-
+from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, Header, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, RedirectResponse, StreamingResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
@@ -16,6 +16,8 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import ForeignKey, String, create_engine, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
+
+load_dotenv()
 
 # PostgreSQL: DATABASE_URL=postgresql+psycopg://user:pw@host/db
 DB_URL = os.getenv("DATABASE_URL", "sqlite:///./elogbook.db")
