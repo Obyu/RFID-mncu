@@ -79,6 +79,36 @@ class SesiLogin(Base):
     petugas_id: Mapped[int] = mapped_column(ForeignKey("petugas.id", ondelete="CASCADE"), index=True)
     expires_at: Mapped[datetime] = mapped_column(index=True)
 
+class AkunMember(Base):  # akun login untuk civitas (mahasiswa / dosen / tendik)
+    __tablename__ = "akun_member"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    pengguna_id: Mapped[int] = mapped_column(ForeignKey("pengguna.id", ondelete="CASCADE"), unique=True)
+    username: Mapped[str] = mapped_column(String(50), unique=True)
+    password_hash: Mapped[str]
+    aktif: Mapped[bool] = mapped_column(default=True)
+
+class SesiMember(Base):
+    __tablename__ = "sesi_member"
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    member_id: Mapped[int] = mapped_column(ForeignKey("akun_member.id", ondelete="CASCADE"), index=True)
+    expires_at: Mapped[datetime] = mapped_column(index=True)
+
+class NotifikasiVerifikasi(Base):  # verifikasi member jika masuk manual dengan plat berbeda
+    __tablename__ = "notifikasi_verifikasi"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    pengguna_id: Mapped[int] = mapped_column(ForeignKey("pengguna.id", ondelete="CASCADE"), index=True)
+    log_id: Mapped[int | None] = mapped_column(ForeignKey("log_parkir.id", ondelete="SET NULL"))
+    nim: Mapped[str] = mapped_column(String(30))
+    nama_input: Mapped[str] = mapped_column(String(120))
+    plat_input: Mapped[str] = mapped_column(String(15))
+    plat_terdaftar: Mapped[str] = mapped_column(String(15))
+    jenis: Mapped[str] = mapped_column(String(10))
+    petugas_pos: Mapped[str | None] = mapped_column(String(50))
+    status: Mapped[str] = mapped_column(String(15), default="MENUNGGU", index=True)  # MENUNGGU / DIKONFIRMASI / DITOLAK
+    catatan_member: Mapped[str | None] = mapped_column(String(200))
+    dibuat_pada: Mapped[datetime]
+    dijawab_pada: Mapped[datetime | None]
+
 
 # ---------- Helper ----------
 
@@ -176,6 +206,7 @@ def get_db():
     with SessionLocal() as db: yield db
 
 SESSION_COOKIE = "elog_session"
+MEMBER_COOKIE = "elog_member_session"
 SESSION_TTL = timedelta(hours=12)
 
 def _hash_token(token: str) -> str:
@@ -212,7 +243,68 @@ def _hapus_sesi(db: Session, token: str | None) -> None:
     db.execute(delete(SesiLogin).where(SesiLogin.token_hash == _hash_token(token)))
     db.commit()
 
+def _member_dari_sesi(token: str | None, db: Session) -> tuple[AkunMember, Pengguna] | None:
+    if not token:
+        return None
+    sesi = db.get(SesiMember, _hash_token(token))
+    if not sesi:
+        return None
+    if sesi.expires_at <= datetime.now():
+        db.delete(sesi)
+        db.commit()
+        return None
+    m = db.get(AkunMember, sesi.member_id)
+    if not m or not m.aktif:
+        db.delete(sesi)
+        db.commit()
+        return None
+    u = db.get(Pengguna, m.pengguna_id)
+    if not u:
+        return None
+    return m, u
+
+def _buat_sesi_member(db: Session, member_id: int) -> str:
+    now = datetime.now()
+    db.execute(delete(SesiMember).where(SesiMember.expires_at <= now))
+    token = secrets.token_urlsafe(32)
+    db.add(SesiMember(token_hash=_hash_token(token), member_id=member_id, expires_at=now + SESSION_TTL))
+    db.commit()
+    return token
+
+def _hapus_sesi_member(db: Session, token: str | None) -> None:
+    if not token:
+        return
+    db.execute(delete(SesiMember).where(SesiMember.token_hash == _hash_token(token)))
+    db.commit()
+
+def _verifikasi_member(identifier: str, password: str, db: Session) -> tuple[AkunMember, Pengguna] | None:
+    ident = identifier.strip().upper()
+    if not ident:
+        return None
+    m = db.scalar(select(AkunMember).where(func.upper(AkunMember.username) == ident, AkunMember.aktif))
+    if not m:
+        u = db.scalar(select(Pengguna).where(func.upper(Pengguna.nomor_induk) == ident))
+        if u:
+            m = db.scalar(select(AkunMember).where(AkunMember.pengguna_id == u.id, AkunMember.aktif))
+    if not m or not verify_password(password, m.password_hash):
+        return None
+    u = db.get(Pengguna, m.pengguna_id)
+    if not u:
+        return None
+    return m, u
+
+def member_user(
+    member_token: str | None = Cookie(None, alias=MEMBER_COOKIE),
+    db: Session = Depends(get_db),
+) -> tuple[AkunMember, Pengguna]:
+    pair = _member_dari_sesi(member_token, db)
+    if not pair:
+        raise HTTPException(401, "Silakan login sebagai member terlebih dahulu")
+    return pair
+
 def _next_aman(target: str | None, role: str) -> str:
+    if role == "MEMBER":
+        return "/member"
     default = "/admin" if role == "ADMIN_IT" else "/pos"
     if target in ("/pos", "/admin"):
         if target == "/admin" and role != "ADMIN_IT":
@@ -326,6 +418,11 @@ class TapIn(BaseModel):
     def _u(cls, v): return cek_uid(v) or (_ for _ in ()).throw(ValueError("uid kosong"))
 
 class PlatIn(_V): plat_nomor: str
+class ManualNimIn(_V):
+    nomor_induk: str = Field(min_length=3, max_length=30)
+    nama: str = Field(min_length=2, max_length=120)
+    plat_nomor: str
+    jenis: Literal["MOTOR", "MOBIL"] | None = None
 class TamuIn(_V):
     nama_tamu: str = Field(min_length=2, max_length=120)
     plat_nomor: str
@@ -341,6 +438,13 @@ class PenggunaIn(_V):
     plat_nomor: str
     jenis: Literal["MOTOR", "MOBIL"] = "MOTOR"
     uid_rfid: str | None = None
+    password: str | None = Field(None, max_length=200)
+class MemberAkunIn(BaseModel):
+    password: str = Field(min_length=6, max_length=200)
+    username: str | None = Field(None, max_length=50)
+class VerifikasiJawabIn(BaseModel):
+    aksi: Literal["KONFIRMASI", "TOLAK"]
+    catatan: str | None = Field(None, max_length=200)
 class LoginIn(BaseModel):
     username: str = Field(min_length=1, max_length=50)
     password: str = Field(min_length=1, max_length=200)
@@ -378,11 +482,15 @@ def root(): return RedirectResponse("/pos")
 def login_page(
     next: str | None = None,
     session_token: str | None = Cookie(None, alias=SESSION_COOKIE),
+    member_token: str | None = Cookie(None, alias=MEMBER_COOKIE),
     db: Session = Depends(get_db),
 ):
     p = _petugas_dari_sesi(session_token, db)
     if p:
         return RedirectResponse(_next_aman(next, p.role), status_code=303)
+    m = _member_dari_sesi(member_token, db)
+    if m:
+        return RedirectResponse("/member", status_code=303)
     return page("login.html")
 
 @app.get("/assets/mncu-logo.png", include_in_schema=False)
@@ -395,35 +503,60 @@ def mncu_logo_white_asset():
 
 @app.post("/api/v1/login")
 def api_login(b: LoginIn, request: Request, response: Response, db: Session = Depends(get_db)):
-    p = _verifikasi_petugas(b.username.strip(), b.password, db)
-    if not p:
-        raise HTTPException(401, "Username atau password salah.")
-    token = _buat_sesi(db, p.id)
     is_https = request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https"
-    response.set_cookie(
-        key=SESSION_COOKIE,
-        value=token,
-        max_age=int(SESSION_TTL.total_seconds()),
-        httponly=True,
-        samesite="lax",
-        secure=is_https,
-        path="/",
-    )
-    return {
-        "username": p.username,
-        "nama": p.nama,
-        "role": p.role,
-        "redirect": _next_aman(b.next, p.role),
-    }
+    ident = b.username.strip()
+    p = _verifikasi_petugas(ident, b.password, db)
+    if p:
+        token = _buat_sesi(db, p.id)
+        response.delete_cookie(MEMBER_COOKIE, path="/")
+        response.set_cookie(
+            key=SESSION_COOKIE,
+            value=token,
+            max_age=int(SESSION_TTL.total_seconds()),
+            httponly=True,
+            samesite="lax",
+            secure=is_https,
+            path="/",
+        )
+        return {
+            "username": p.username,
+            "nama": p.nama,
+            "role": p.role,
+            "redirect": _next_aman(b.next, p.role),
+        }
+    mp = _verifikasi_member(ident, b.password, db)
+    if mp:
+        m, u = mp
+        token = _buat_sesi_member(db, m.id)
+        response.delete_cookie(SESSION_COOKIE, path="/")
+        response.set_cookie(
+            key=MEMBER_COOKIE,
+            value=token,
+            max_age=int(SESSION_TTL.total_seconds()),
+            httponly=True,
+            samesite="lax",
+            secure=is_https,
+            path="/",
+        )
+        return {
+            "username": m.username,
+            "nama": u.nama,
+            "role": "MEMBER",
+            "redirect": "/member",
+        }
+    raise HTTPException(401, "Username/NIM atau password salah.")
 
 @app.post("/api/v1/logout")
 def api_logout(
     response: Response,
     session_token: str | None = Cookie(None, alias=SESSION_COOKIE),
+    member_token: str | None = Cookie(None, alias=MEMBER_COOKIE),
     db: Session = Depends(get_db),
 ):
     _hapus_sesi(db, session_token)
+    _hapus_sesi_member(db, member_token)
     response.delete_cookie(SESSION_COOKIE, path="/")
+    response.delete_cookie(MEMBER_COOKIE, path="/")
     return {"ok": True}
 
 @app.get("/api/v1/auth/me")
@@ -545,6 +678,111 @@ async def lupa_kartu(b: PlatIn, db: Session = Depends(get_db), p=Depends(pos_use
     l, action = toggle(db, u, "POS-MANUAL", "LUPA_KARTU", p.username)
     ev = event(l, action); await push(ev); return ev
 
+def _cari_pengguna_nim(db: Session, nim: str) -> Pengguna | None:
+    nim_q = nim.strip().upper()
+    if not nim_q:
+        return None
+    return db.scalar(
+        select(Pengguna)
+        .where(func.upper(Pengguna.nomor_induk) == nim_q)
+        .order_by(
+            (Pengguna.status_verifikasi == "DISETUJUI").desc(),
+            Pengguna.aktif.desc(),
+            Pengguna.id.desc(),
+        )
+    )
+
+@app.get("/api/v1/pos/cek-nim")
+def cek_nim(nim: str, db: Session = Depends(get_db), _=Depends(pos_user)):
+    nim_q = nim.strip().upper()
+    if len(nim_q) < 3:
+        raise HTTPException(422, "NIM minimal 3 karakter")
+    u = _cari_pengguna_nim(db, nim_q)
+    if not u:
+        return {"ada": False, "nomor_induk": nim_q}
+    aktif_log = db.scalar(select(Log).where(Log.pengguna_id == u.id, Log.status == "DI_DALAM"))
+    return {
+        "ada": True,
+        "id": u.id,
+        "nomor_induk": u.nomor_induk,
+        "nama": u.nama,
+        "peran": u.peran,
+        "plat": fmt_plat(u.plat_nomor),
+        "jenis": u.jenis,
+        "aktif": u.aktif,
+        "status_verifikasi": u.status_verifikasi,
+        "sedang_di_dalam": bool(aktif_log),
+        "bisa_diproses": bool(u.aktif and u.status_verifikasi == "DISETUJUI"),
+    }
+
+@app.post("/api/v1/pos/manual-nim")
+async def manual_nim(b: ManualNimIn, db: Session = Depends(get_db), p=Depends(pos_user)):
+    nim_q = b.nomor_induk.strip().upper()
+    u = _cari_pengguna_nim(db, nim_q)
+    if not u:
+        raise HTTPException(404, "Data mahasiswa dengan NIM tersebut tidak ditemukan")
+    if not u.aktif:
+        raise HTTPException(403, "Akun mahasiswa sedang nonaktif")
+    if u.status_verifikasi != "DISETUJUI":
+        raise HTTPException(403, "Data mahasiswa belum disetujui admin")
+    perlu_verifikasi = False
+    notif_id = None
+    l = db.scalar(select(Log).where(Log.pengguna_id == u.id, Log.status == "DI_DALAM"))
+    if l:
+        l.status, l.keluar, l.petugas_keluar = "SELESAI", datetime.now(), p.username
+        suffix = f"Keluar manual NIM {nim_q}"
+        l.catatan = (f"{l.catatan} | {suffix}" if l.catatan else suffix)[:200]
+        action = "check_out"
+    else:
+        if db.scalar(select(Log).where(Log.plat == b.plat_nomor, Log.status == "DI_DALAM")):
+            raise HTTPException(409, "Plat ini sudah tercatat di dalam")
+        plat_berbeda = b.plat_nomor != u.plat_nomor
+        catatan_log = (
+            f"Plat belum terdaftar ({fmt_plat(b.plat_nomor)}), menunggu verifikasi member"
+            if plat_berbeda
+            else f"Kartu tidak terbaca (NIM {nim_q})"
+        )[:200]
+        l = Log(
+            pengguna_id=u.id,
+            tipe="CIVITAS",
+            nama=b.nama.strip(),
+            peran=u.peran,
+            uid=u.uid_rfid,
+            plat=b.plat_nomor,
+            jenis=b.jenis or u.jenis,
+            metode="LUPA_KARTU",
+            status="DI_DALAM",
+            masuk=datetime.now(),
+            device="POS-MANUAL",
+            catatan=catatan_log,
+        )
+        db.add(l)
+        db.flush()
+        if plat_berbeda:
+            n = NotifikasiVerifikasi(
+                pengguna_id=u.id,
+                log_id=l.id,
+                nim=u.nomor_induk or nim_q,
+                nama_input=b.nama.strip(),
+                plat_input=b.plat_nomor,
+                plat_terdaftar=u.plat_nomor,
+                jenis=b.jenis or u.jenis,
+                petugas_pos=p.username,
+                status="MENUNGGU",
+                dibuat_pada=datetime.now(),
+            )
+            db.add(n)
+            db.flush()
+            perlu_verifikasi = True
+            notif_id = n.id
+        action = "check_in"
+    db.commit()
+    ev = event(l, action)
+    ev["perlu_verifikasi_member"] = perlu_verifikasi
+    ev["notifikasi_id"] = notif_id
+    await push(ev)
+    return ev
+
 @app.post("/api/v1/tamu")  # F2
 async def tamu(b: TamuIn, db: Session = Depends(get_db), _=Depends(pos_user)):
     if db.scalar(select(Log).where(Log.plat == b.plat_nomor, Log.status == "DI_DALAM")):
@@ -589,24 +827,75 @@ def unduh(db: Session = Depends(get_db), _=Depends(pos_user)):
                              headers={"Content-Disposition": f"attachment; filename=logbook-{date.today()}.csv"})
 
 # ----- Admin: civitas = KTM + plat dalam satu data -----
-ser = lambda u: {"id": u.id, "nama": u.nama, "peran": u.peran, "nomor_induk": u.nomor_induk, "plat": fmt_plat(u.plat_nomor),
-                 "jenis": u.jenis, "uid_rfid": u.uid_rfid, "aktif": u.aktif,
-                 "status_verifikasi": u.status_verifikasi, "catatan_admin": u.catatan_admin}
+def _ser_user(u: Pengguna, member_map: dict[int, AkunMember] | None = None):
+    m = member_map.get(u.id) if member_map is not None else None
+    return {
+        "id": u.id, "nama": u.nama, "peran": u.peran, "nomor_induk": u.nomor_induk,
+        "plat": fmt_plat(u.plat_nomor), "jenis": u.jenis, "uid_rfid": u.uid_rfid,
+        "aktif": u.aktif, "status_verifikasi": u.status_verifikasi, "catatan_admin": u.catatan_admin,
+        "punya_akun_member": bool(m), "member_username": m.username if m else None,
+    }
+
+def _pasang_akun_member(db: Session, u: Pengguna, password: str, username: str | None = None) -> AkunMember:
+    pw = password.strip()
+    if len(pw) < 6:
+        raise HTTPException(422, "Password member minimal 6 karakter")
+    uname = (username or u.nomor_induk or "").strip()
+    if not uname:
+        raise HTTPException(422, "Username atau NIM/NIP wajib diisi untuk membuat akun member")
+    existing_for_user = db.scalar(select(AkunMember).where(AkunMember.pengguna_id == u.id))
+    if existing_for_user:
+        if uname.upper() != existing_for_user.username.upper():
+            clash = db.scalar(select(AkunMember).where(func.upper(AkunMember.username) == uname.upper(), AkunMember.id != existing_for_user.id))
+            if clash:
+                raise HTTPException(409, "Username member sudah dipakai akun lain")
+            existing_for_user.username = uname
+        existing_for_user.password_hash = hp(pw)
+        existing_for_user.aktif = True
+        db.commit()
+        return existing_for_user
+    clash = db.scalar(select(AkunMember).where(func.upper(AkunMember.username) == uname.upper()))
+    if clash:
+        raise HTTPException(409, "Username member sudah dipakai akun lain")
+    m = AkunMember(pengguna_id=u.id, username=uname, password_hash=hp(pw), aktif=True)
+    db.add(m)
+    db.commit()
+    return m
 
 def simpan(db, u, data):
     for k, v in data.items(): setattr(u, k, v)
     try: db.add(u); db.commit()
     except IntegrityError:
         db.rollback(); raise HTTPException(409, "UID atau plat nomor sudah dipakai akun lain")
-    return ser(u)
+    m = db.scalar(select(AkunMember).where(AkunMember.pengguna_id == u.id))
+    return _ser_user(u, {u.id: m} if m else {})
 
 @app.get("/api/v1/admin/pengguna")
 def list_pengguna(db: Session = Depends(get_db), _=Depends(admin_user)):
-    return [ser(u) for u in db.scalars(select(Pengguna).order_by(Pengguna.nama))]
+    member_map = {m.pengguna_id: m for m in db.scalars(select(AkunMember))}
+    return [_ser_user(u, member_map) for u in db.scalars(select(Pengguna).order_by(Pengguna.nama))]
 
 @app.post("/api/v1/admin/pengguna", status_code=201)
 def buat(b: PenggunaIn, db: Session = Depends(get_db), _=Depends(admin_user)):
-    return simpan(db, Pengguna(), b.model_dump())
+    data = b.model_dump()
+    pw = data.pop("password", None)
+    if pw and pw.strip() and len(pw.strip()) < 6:
+        raise HTTPException(422, "Password member minimal 6 karakter")
+    u = Pengguna()
+    res = simpan(db, u, data)
+    if pw and pw.strip():
+        m = _pasang_akun_member(db, u, pw)
+        res["punya_akun_member"] = True
+        res["member_username"] = m.username
+    return res
+
+@app.post("/api/v1/admin/pengguna/{pid}/akun-member")
+def atur_akun_member(pid: int, b: MemberAkunIn, db: Session = Depends(get_db), _=Depends(admin_user)):
+    u = db.get(Pengguna, pid)
+    if not u:
+        raise HTTPException(404, "Data tidak ditemukan")
+    m = _pasang_akun_member(db, u, b.password, b.username)
+    return {"ok": True, "username": m.username, "punya_akun_member": True}
 
 @app.patch("/api/v1/admin/pengguna/{pid}")
 def ubah(pid: int, b: PenggunaUbah, db: Session = Depends(get_db), _=Depends(admin_user)):
@@ -628,11 +917,21 @@ class DaftarIn(_V):
     nomor_induk: str = Field(min_length=3, max_length=30)
     plat_nomor: str
     jenis: Literal["MOTOR", "MOBIL"] = "MOTOR"
+    password: str | None = Field(None, max_length=200)
 
 @app.post("/api/v1/portal/daftar", status_code=201)
 def daftar_mandiri(b: DaftarIn, db: Session = Depends(get_db)):
-    simpan(db, Pengguna(status_verifikasi="MENUNGGU"), b.model_dump())
-    return {"status_verifikasi": "MENUNGGU"}
+    data = b.model_dump()
+    pw = data.pop("password", None)
+    if pw and pw.strip() and len(pw.strip()) < 6:
+        raise HTTPException(422, "Password akun member minimal 6 karakter")
+    u = Pengguna(status_verifikasi="MENUNGGU")
+    simpan(db, u, data)
+    akun_dibuat = False
+    if pw and pw.strip():
+        _pasang_akun_member(db, u, pw, u.nomor_induk)
+        akun_dibuat = True
+    return {"status_verifikasi": "MENUNGGU", "akun_member_dibuat": akun_dibuat}
 
 @app.get("/api/v1/portal/status")
 def status_portal(nomor_induk: str, plat_nomor: str, db: Session = Depends(get_db)):
@@ -642,3 +941,147 @@ def status_portal(nomor_induk: str, plat_nomor: str, db: Session = Depends(get_d
     if not u: raise HTTPException(404, "Data tidak ditemukan. Periksa NIM/NIP dan plat nomor.")
     return {"nama": u.nama, "plat": fmt_plat(u.plat_nomor), "status_verifikasi": u.status_verifikasi,
             "catatan_admin": u.catatan_admin, "kartu_terpasang": bool(u.uid_rfid)}
+
+
+# ----- Dashboard Member (civitas yang sudah login) -----
+def _ser_notif(n: NotifikasiVerifikasi):
+    return {
+        "id": n.id,
+        "log_id": n.log_id,
+        "nim": n.nim,
+        "nama_input": n.nama_input,
+        "plat_input": fmt_plat(n.plat_input),
+        "plat_terdaftar": fmt_plat(n.plat_terdaftar),
+        "jenis": n.jenis,
+        "petugas_pos": n.petugas_pos or "",
+        "status": n.status,
+        "catatan_member": n.catatan_member or "",
+        "dibuat_pada": n.dibuat_pada.strftime("%d/%m/%Y %H:%M"),
+        "dijawab_pada": n.dijawab_pada.strftime("%d/%m/%Y %H:%M") if n.dijawab_pada else "",
+    }
+
+@app.get("/member", include_in_schema=False)
+def member_page(
+    member_token: str | None = Cookie(None, alias=MEMBER_COOKIE),
+    db: Session = Depends(get_db),
+):
+    if not _member_dari_sesi(member_token, db):
+        return RedirectResponse("/login?next=/member", status_code=303)
+    return page("member.html")
+
+@app.get("/api/v1/member/dashboard")
+def member_dashboard(
+    pair: tuple[AkunMember, Pengguna] = Depends(member_user),
+    db: Session = Depends(get_db),
+):
+    m, u = pair
+    logs = list(
+        db.scalars(
+            select(Log)
+            .where(Log.pengguna_id == u.id)
+            .order_by(Log.masuk.desc())
+            .limit(200)
+        )
+    )
+    now = datetime.now()
+    total_menit = 0
+    total_kunjungan = 0
+    sedang_di_dalam = False
+    sesi_aktif_menit = 0
+    riwayat = []
+    for l in logs:
+        if l.status != "DITOLAK":
+            dur = max(0, int(((l.keluar or now) - l.masuk).total_seconds() // 60))
+            total_menit += dur
+            total_kunjungan += 1
+            if l.status == "DI_DALAM":
+                sedang_di_dalam = True
+                sesi_aktif_menit = dur
+        else:
+            dur = 0
+        riwayat.append({
+            "id": l.id,
+            "nama": l.nama,
+            "plat": fmt_plat(l.plat),
+            "jenis": l.jenis,
+            "metode": l.metode,
+            "status": l.status,
+            "masuk": l.masuk.strftime("%d/%m/%Y %H:%M"),
+            "keluar": l.keluar.strftime("%d/%m/%Y %H:%M") if l.keluar else "",
+            "durasi_menit": dur,
+            "overstay": l.status == "DI_DALAM" and (dur / 60) > OVERSTAY_JAM,
+            "catatan": l.catatan or "",
+        })
+    notifs = list(
+        db.scalars(
+            select(NotifikasiVerifikasi)
+            .where(NotifikasiVerifikasi.pengguna_id == u.id)
+            .order_by(NotifikasiVerifikasi.dibuat_pada.desc())
+            .limit(50)
+        )
+    )
+    pending = [_ser_notif(n) for n in notifs if n.status == "MENUNGGU"]
+    hist_notif = [_ser_notif(n) for n in notifs if n.status != "MENUNGGU"]
+    return {
+        "profil": {
+            "username": m.username,
+            "nama": u.nama,
+            "peran": u.peran,
+            "nomor_induk": u.nomor_induk or "",
+            "plat": fmt_plat(u.plat_nomor),
+            "jenis": u.jenis,
+            "uid_rfid": u.uid_rfid or "",
+            "kartu_terpasang": bool(u.uid_rfid),
+            "aktif": u.aktif,
+            "status_verifikasi": u.status_verifikasi,
+            "catatan_admin": u.catatan_admin or "",
+        },
+        "statistik": {
+            "total_menit": total_menit,
+            "total_jam": round(total_menit / 60, 1),
+            "total_kunjungan": total_kunjungan,
+            "sedang_di_dalam": sedang_di_dalam,
+            "sesi_aktif_menit": sesi_aktif_menit,
+            "jumlah_verifikasi_menunggu": len(pending),
+        },
+        "verifikasi_menunggu": pending,
+        "riwayat_verifikasi": hist_notif,
+        "riwayat_parkir": riwayat,
+    }
+
+@app.post("/api/v1/member/verifikasi/{nid}")
+async def member_jawab_verifikasi(
+    nid: int,
+    b: VerifikasiJawabIn,
+    pair: tuple[AkunMember, Pengguna] = Depends(member_user),
+    db: Session = Depends(get_db),
+):
+    _, u = pair
+    n = db.get(NotifikasiVerifikasi, nid)
+    if not n or n.pengguna_id != u.id:
+        raise HTTPException(404, "Notifikasi verifikasi tidak ditemukan")
+    if n.status != "MENUNGGU":
+        raise HTTPException(409, "Notifikasi ini sudah dijawab")
+    now = datetime.now()
+    n.status = "DIKONFIRMASI" if b.aksi == "KONFIRMASI" else "DITOLAK"
+    n.catatan_member = (b.catatan or "").strip()[:200] or None
+    n.dijawab_pada = now
+    if n.log_id:
+        l = db.get(Log, n.log_id)
+        if l:
+            if b.aksi == "KONFIRMASI":
+                l.catatan = f"Terverifikasi member: benar ({fmt_plat(n.plat_input)})"[:200]
+            else:
+                extra = f" - {n.catatan_member}" if n.catatan_member else ""
+                l.catatan = f"ALERT MEMBER: BUKAN SAYA ({fmt_plat(n.plat_input)}){extra}"[:200]
+    db.commit()
+    await push({
+        "type": "member_verifikasi",
+        "status": n.status,
+        "nama": u.nama,
+        "nim": n.nim,
+        "plat": fmt_plat(n.plat_input),
+        "catatan": n.catatan_member or "",
+        "waktu": now.strftime("%H:%M:%S"),
+    })
+    return _ser_notif(n)

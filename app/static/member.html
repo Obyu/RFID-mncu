@@ -1,0 +1,418 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Member · E-Logbook</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700&family=Red+Hat+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --canvas:linear-gradient(135deg,#254EDB 0%,#17349E 58%,#102572 100%);
+  --cobalt:#1D42C2;--cobalt-hi:#1635A0;
+  --ink:#050814;--slate:#7A8294;--mist:#E8ECF5;--mist-hi:#DCE2F0;
+  --white:#FFFFFF;--bd:#E2E7F2;
+  --ok:#15803D;--ok-bg:#DCFCE7;
+  --no:#B91C1C;--no-bg:#FEE2E2;
+  --am:#B45309;--am-bg:#FEF3C7;
+  --r-xl:22px;--r-md:12px;--r-sm:10px;
+  --shadow:0 18px 42px rgba(5,8,20,.22);
+}
+body.malam{
+  --canvas:linear-gradient(135deg,#0D1A4A 0%,#080F2D 60%,#040716 100%);
+  --cobalt:#4D74FF;--cobalt-hi:#3B62F0;
+  --ink:#F1F5F9;--slate:#9AA3B8;--mist:#1B243F;--mist-hi:#243054;
+  --white:#11182D;--bd:#243054;
+  --ok:#4ADE80;--ok-bg:#143622;
+  --no:#F87171;--no-bg:#451A1A;
+  --am:#FCD34D;--am-bg:#3F2D0B;
+  --shadow:0 18px 42px rgba(0,0,0,.45);
+}
+*{box-sizing:border-box}
+[hidden]{display:none !important}
+body{margin:0;min-height:100vh;background:var(--canvas);color:var(--ink);font:14.5px/1.45 "Rubik",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+main{max-width:1240px;margin:0 auto;padding:24px 16px 36px;display:grid;grid-template-columns:repeat(12,1fr);gap:18px;align-items:start}
+
+.card{background:var(--white);border-radius:var(--r-xl);padding:22px;box-shadow:var(--shadow)}
+.card-mist{background:var(--mist)}
+.card-ink{background:#050814;color:#FFFFFF}
+.card-warn{background:var(--am-bg);border:2px solid var(--am)}
+.span-12{grid-column:span 12}
+.span-7{grid-column:span 7}
+.span-5{grid-column:span 5}
+
+header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:15px 22px}
+.brand{display:flex;align-items:center;gap:14px;margin-right:auto}
+.wordmark{font:700 24px/1 "Rubik",system-ui,sans-serif;letter-spacing:-.04em;color:var(--cobalt)}
+.divider{width:1.5px;height:26px;background:var(--bd)}
+header h1{margin:0;font:700 18px/1.2 "Rubik",system-ui,sans-serif;color:var(--ink)}
+.sub{margin:2px 0 0;color:var(--slate);font-size:12.5px}
+.actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+
+button,input,textarea{font:inherit;color:var(--ink);background:var(--mist);border:1px solid transparent;border-radius:var(--r-sm);padding:9px 14px;transition:background-color 120ms,opacity 120ms}
+button{cursor:pointer;font-weight:600;font-size:13.5px}
+button:hover{background:var(--mist-hi)}
+button.pri{background:var(--cobalt);color:#FFFFFF}
+button.pri:hover{background:var(--cobalt-hi)}
+button.ok{background:var(--ok);color:#FFFFFF}
+button.ok:hover{opacity:.92;background:var(--ok)}
+button.no{background:var(--no);color:#FFFFFF}
+button.no:hover{opacity:.92;background:var(--no)}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #FFFFFF;outline-offset:2px}
+button:disabled{opacity:.6;cursor:not-allowed}
+
+.kicker{display:block;font:600 11px/1 "Rubik",system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--cobalt);margin-bottom:6px}
+.card-warn .kicker{color:var(--am)}
+h2{margin:0;font:700 19px/1.2 "Rubik",system-ui,sans-serif;letter-spacing:-.02em}
+
+.role-pill{display:inline-flex;align-items:center;padding:5px 11px;border-radius:999px;background:var(--mist);color:var(--cobalt);font:600 11.5px/1 "Red Hat Mono",ui-monospace,monospace}
+.badge{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:999px;font:600 11.5px/1 "Rubik",system-ui,sans-serif}
+.badge.ok{background:var(--ok-bg);color:var(--ok)}
+.badge.am{background:var(--am-bg);color:var(--am)}
+.badge.no{background:var(--no-bg);color:var(--no)}
+.badge.mist{background:var(--mist);color:var(--slate)}
+
+#err{font-size:13px;font-weight:500;color:var(--no)}
+#err:not(:empty){padding:11px 14px;border-radius:var(--r-md);background:var(--no-bg)}
+
+/* Notification verification cards */
+.notif-list{display:grid;gap:12px;margin-top:14px}
+.notif-item{background:var(--white);border:1px solid var(--bd);border-radius:16px;padding:16px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px}
+.notif-main{min-width:220px;flex:1}
+.notif-title{margin:0;font:700 16px/1.3 "Rubik",system-ui,sans-serif;color:var(--ink)}
+.notif-meta{margin:6px 0 0;font-size:13px;color:var(--slate)}
+.plat-compare{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px}
+.plat-sm{display:inline-block;background:#050814;color:#F8FAFC;border:2px solid #FFFFFF;outline:2px solid #050814;border-radius:7px;padding:3px 10px;font:700 14px/1.1 "Red Hat Mono",ui-monospace,monospace;letter-spacing:.05em}
+.plat-sm.warn{background:var(--am);outline-color:var(--am)}
+.notif-actions{display:flex;gap:8px;flex-wrap:wrap}
+
+/* Profile card */
+.profile-top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+.plat-lg{display:inline-block;background:#050814;color:#F8FAFC;border:3px solid #FFFFFF;outline:2px solid #050814;border-radius:10px;padding:5px 15px;font:700 22px/1.1 "Red Hat Mono",ui-monospace,monospace;letter-spacing:.06em}
+.info-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+.info-box{background:var(--mist);border-radius:var(--r-md);padding:12px 14px}
+.info-box span{display:block;font-size:11.5px;font-weight:500;color:var(--slate)}
+.info-box b{display:block;margin-top:4px;font-size:14.5px;color:var(--ink);word-break:break-word}
+.mono{font-family:"Red Hat Mono",ui-monospace,monospace}
+
+/* KPI 2x2 */
+.kpi{display:grid;grid-template-columns:repeat(2,1fr);gap:18px}
+.kpi-card{display:flex;flex-direction:column;justify-content:space-between;min-height:132px;padding:18px 20px}
+.kpi-card span{font:600 12.5px/1.2 "Rubik",system-ui,sans-serif;color:var(--slate)}
+.card-ink span{color:#9AA3B8}
+.kpi-card b{font:700 34px/1.05 "Rubik",system-ui,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.02em;margin-top:8px}
+.kpi-card.pri b{color:var(--cobalt)}
+.kpi-card.warn b{color:var(--am)}
+.kpi-card small{font-size:12px;color:var(--slate);margin-top:4px}
+.card-ink small{color:#9AA3B8}
+
+.wrap{overflow-x:auto;margin-top:14px;border:1px solid var(--bd);border-radius:14px}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:11px 13px;border-bottom:1px solid var(--bd);white-space:nowrap;font-size:13.5px}
+th{background:var(--mist);color:var(--slate);font:600 11px/1 "Rubik",system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase}
+tbody tr:last-child td{border-bottom:0}
+tbody tr:hover td{background:var(--mist)}
+tr.alert-row td{background:var(--no-bg)}
+.note-cell{white-space:normal;max-width:260px;font-size:12.5px;color:var(--slate)}
+.empty{text-align:center;color:var(--slate);padding:20px}
+
+dialog{background:var(--white);color:var(--ink);border:0;border-radius:var(--r-xl);padding:24px;width:min(420px,92vw);box-shadow:0 24px 60px rgba(0,0,0,.32)}
+dialog::backdrop{background:rgba(5,8,20,.56)}
+dialog b{display:block;font:700 18px "Rubik",system-ui,sans-serif;margin-bottom:8px}
+dialog p{margin:0 0 12px;color:var(--slate);font-size:13.5px}
+dialog textarea{width:100%;border:1px solid var(--bd);min-height:84px;resize:vertical}
+dialog .bar{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
+
+@media(max-width:900px){
+  .span-7,.span-5{grid-column:span 12}
+}
+@media(max-width:560px){
+  main{padding:16px 10px 28px}
+  .divider{display:none}
+  .info-grid{grid-template-columns:1fr}
+  .kpi-card b{font-size:28px}
+}
+</style>
+</head>
+<body>
+<main>
+  <header class="card span-12">
+    <div class="brand">
+      <span class="wordmark">E-LOG</span>
+      <span class="divider" aria-hidden="true"></span>
+      <div>
+        <h1>Dashboard Member</h1>
+        <p class="sub" id="headSub">Memuat data akun...</p>
+      </div>
+    </div>
+    <div class="actions">
+      <span class="role-pill" id="rolePill">MEMBER</span>
+      <button type="button" id="bRefresh">Refresh</button>
+      <button type="button" id="bMalam" aria-pressed="false">Mode malam</button>
+      <button type="button" id="bLogout">Keluar</button>
+    </div>
+  </header>
+
+  <div id="err" class="span-12" role="alert"></div>
+
+  <!-- Notifikasi Verifikasi Plat Berbeda -->
+  <section id="notifSection" class="card card-warn span-12" hidden>
+    <span class="kicker">Perlu Verifikasi Anda</span>
+    <h2 id="notifHeading">Konfirmasi penggunaan kendaraan</h2>
+    <p class="sub" style="color:var(--am)">Ada pencatatan masuk memakai NIM Anda tanpa kartu KTM dengan plat nomor yang belum terdaftar. Apakah benar itu Anda?</p>
+    <div id="notifList" class="notif-list"></div>
+  </section>
+
+  <!-- Data Profil Member -->
+  <section class="card span-7">
+    <div class="profile-top">
+      <div>
+        <span class="kicker">Data Saya</span>
+        <h2 id="pNama">—</h2>
+        <p class="sub" id="pInduk">—</p>
+      </div>
+      <span class="plat-lg" id="pPlat">— — —</span>
+    </div>
+    <div class="info-grid">
+      <div class="info-box"><span>Peran</span><b id="pPeran">—</b></div>
+      <div class="info-box"><span>Jenis kendaraan</span><b id="pJenis">—</b></div>
+      <div class="info-box"><span>Kartu KTM RFID</span><b id="pKartu">—</b></div>
+      <div class="info-box"><span>Status akun</span><b id="pStatus">—</b></div>
+    </div>
+  </section>
+
+  <!-- KPI 2x2 -->
+  <section class="span-5 kpi" aria-label="Ringkasan parkir saya">
+    <div class="card kpi-card pri">
+      <span>Total jam parkir</span>
+      <b id="kTotalJam">0j 0m</b>
+      <small id="kTotalJamDec">0.0 jam di kampus</small>
+    </div>
+    <div class="card card-ink kpi-card">
+      <span>Status saat ini</span>
+      <b id="kStatus">Di Luar</b>
+      <small id="kStatusSub">Belum ada sesi aktif</small>
+    </div>
+    <div class="card card-mist kpi-card">
+      <span>Total kunjungan</span>
+      <b id="kKunjungan">0</b>
+      <small>Sesi masuk tercatat</small>
+    </div>
+    <div class="card kpi-card warn">
+      <span>Perlu verifikasi</span>
+      <b id="kPending">0</b>
+      <small>Notifikasi plat berbeda</small>
+    </div>
+  </section>
+
+  <!-- Riwayat Parkir Saya -->
+  <section class="card span-12">
+    <span class="kicker">Aktivitas Parkir</span>
+    <h2>Riwayat parkir saya di kampus</h2>
+    <div class="wrap">
+      <table>
+        <thead><tr><th>Plat</th><th>Masuk</th><th>Keluar</th><th>Durasi</th><th>Metode</th><th>Status</th><th>Catatan</th></tr></thead>
+        <tbody id="logRows"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Riwayat Verifikasi -->
+  <section class="card span-12" id="histNotifSection" hidden>
+    <span class="kicker">Audit Keamanan</span>
+    <h2>Riwayat verifikasi plat berbeda</h2>
+    <div class="wrap">
+      <table>
+        <thead><tr><th>Waktu</th><th>Plat Input</th><th>Plat Terdaftar</th><th>Petugas</th><th>Jawaban</th><th>Catatan</th></tr></thead>
+        <tbody id="histNotifRows"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<dialog id="dTolak">
+  <form method="dialog" id="fTolak">
+    <b>Laporkan bukan Anda</b>
+    <p id="tolakDesc">Konfirmasi bahwa pencatatan plat tersebut bukan dilakukan oleh Anda.</p>
+    <textarea id="tolakNote" maxlength="200" placeholder="Catatan tambahan (opsional), misal: Saya sedang di rumah / bukan motor saya"></textarea>
+    <div class="bar">
+      <button type="button" id="tolakCancel">Batal</button>
+      <button type="submit" class="no" id="tolakSubmit">Kirim Laporan</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let activeRejectId=null;
+
+const savedTheme=localStorage.getItem('elog-theme');
+const preferDark=savedTheme?savedTheme==='malam':matchMedia('(prefers-color-scheme: dark)').matches;
+function applyTheme(dark){
+  document.body.classList.toggle('malam',dark);
+  $('#bMalam').textContent=dark?'Mode siang':'Mode malam';
+  $('#bMalam').setAttribute('aria-pressed',String(dark));
+}
+applyTheme(preferDark);
+$('#bMalam').onclick=()=>{
+  const dark=!document.body.classList.contains('malam');
+  localStorage.setItem('elog-theme',dark?'malam':'siang');
+  applyTheme(dark);
+};
+
+function fmtDur(m){
+  const n=Math.max(0,Number(m)||0);
+  return `${Math.floor(n/60)}j ${n%60}m`;
+}
+
+async function api(u,b){
+  const r=await fetch('/api/v1'+u,{
+    credentials:'same-origin',
+    ...(b?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}:{})
+  });
+  if(r.status===401){location.href='/login?next=/member';throw new Error('Sesi berakhir, silakan login ulang.')}
+  const d=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error(typeof d.detail==='string'?d.detail:'Terjadi kesalahan');
+  return d;
+}
+
+function render(data){
+  const p=data.profil,st=data.statistik;
+  $('#headSub').textContent=`${p.nama} · ${p.nomor_induk||p.username}`;
+  $('#rolePill').textContent=p.peran;
+  $('#pNama').textContent=p.nama;
+  $('#pInduk').textContent=p.nomor_induk?`NIM/NIP: ${p.nomor_induk}`:`Username: ${p.username}`;
+  $('#pPlat').textContent=p.plat||'— — —';
+  $('#pPeran').textContent=p.peran;
+  $('#pJenis').textContent=p.jenis;
+  $('#pKartu').innerHTML=p.kartu_terpasang
+    ?`<span class="badge ok">Aktif</span> <span class="mono" style="font-size:12px">${esc(p.uid_rfid)}</span>`
+    :`<span class="badge am">Belum ditautkan</span>`;
+  $('#pStatus').innerHTML=p.status_verifikasi==='DISETUJUI'&&p.aktif
+    ?`<span class="badge ok">Disetujui &amp; Aktif</span>`
+    :p.status_verifikasi==='MENUNGGU'
+      ?`<span class="badge am">Menunggu verifikasi</span>`
+      :`<span class="badge no">${p.aktif?'Ditolak':'Nonaktif'}</span>`;
+
+  $('#kTotalJam').textContent=fmtDur(st.total_menit);
+  $('#kTotalJamDec').textContent=`${st.total_jam} jam di kampus`;
+  $('#kStatus').textContent=st.sedang_di_dalam?'Di Dalam':'Di Luar';
+  $('#kStatusSub').textContent=st.sedang_di_dalam?`Berjalan ${fmtDur(st.sesi_aktif_menit)}`:'Tidak ada sesi aktif';
+  $('#kKunjungan').textContent=st.total_kunjungan;
+  $('#kPending').textContent=st.jumlah_verifikasi_menunggu;
+
+  const pending=data.verifikasi_menunggu||[];
+  $('#notifSection').hidden=pending.length===0;
+  $('#notifHeading').textContent=pending.length===1
+    ?'1 pencatatan plat berbeda perlu verifikasi Anda'
+    :`${pending.length} pencatatan plat berbeda perlu verifikasi Anda`;
+  $('#notifList').innerHTML=pending.map(n=>`
+    <div class="notif-item">
+      <div class="notif-main">
+        <p class="notif-title">Apakah benar Anda masuk menggunakan plat <span class="mono">${esc(n.plat_input)}</span>?</p>
+        <div class="plat-compare">
+          <span class="plat-sm warn">${esc(n.plat_input)}</span>
+          <span style="font-size:12px;color:var(--slate)">vs terdaftar:</span>
+          <span class="plat-sm">${esc(n.plat_terdaftar)}</span>
+        </div>
+        <p class="notif-meta">${esc(n.dibuat_pada)} · Nama input: <strong>${esc(n.nama_input)}</strong> (${esc(n.jenis)})${n.petugas_pos?` · Petugas: ${esc(n.petugas_pos)}`:''}</p>
+      </div>
+      <div class="notif-actions">
+        <button type="button" class="ok" data-a="ok" data-id="${n.id}">Ya, itu saya</button>
+        <button type="button" class="no" data-a="no" data-id="${n.id}" data-plat="${esc(n.plat_input)}">Bukan saya</button>
+      </div>
+    </div>
+  `).join('');
+
+  const logs=data.riwayat_parkir||[];
+  $('#logRows').innerHTML=logs.map(r=>{
+    const badge=r.status==='DI_DALAM'
+      ?`<span class="badge ok">Di Dalam</span>`
+      :r.status==='SELESAI'
+        ?`<span class="badge mist">Selesai</span>`
+        :`<span class="badge no">Ditolak</span>`;
+    const isAlert=(r.catatan||'').includes('ALERT MEMBER');
+    return `<tr class="${isAlert?'alert-row':''}">
+      <td class="mono">${esc(r.plat||'—')}</td>
+      <td class="mono">${esc(r.masuk)}</td>
+      <td class="mono">${esc(r.keluar||'—')}</td>
+      <td class="mono">${r.status==='DITOLAK'?'—':fmtDur(r.durasi_menit)}</td>
+      <td>${esc(r.metode)}</td>
+      <td>${badge}</td>
+      <td class="note-cell">${esc(r.catatan||'—')}</td>
+    </tr>`;
+  }).join('')||`<tr><td colspan="7" class="empty">Belum ada riwayat parkir.</td></tr>`;
+
+  const hist=data.riwayat_verifikasi||[];
+  $('#histNotifSection').hidden=hist.length===0;
+  $('#histNotifRows').innerHTML=hist.map(n=>`
+    <tr>
+      <td class="mono">${esc(n.dibuat_pada)}</td>
+      <td class="mono">${esc(n.plat_input)}</td>
+      <td class="mono">${esc(n.plat_terdaftar)}</td>
+      <td>${esc(n.petugas_pos||'—')}</td>
+      <td>${n.status==='DIKONFIRMASI'?'<span class="badge ok">Dikonfirmasi</span>':'<span class="badge no">Bukan saya</span>'}</td>
+      <td class="note-cell">${esc(n.catatan_member||'—')}</td>
+    </tr>
+  `).join('');
+}
+
+async function load(){
+  $('#err').textContent='';
+  try{
+    render(await api('/member/dashboard'));
+  }catch(e){
+    $('#err').textContent=e.message;
+  }
+}
+
+$('#notifList').onclick=async e=>{
+  const btn=e.target.closest('button[data-a]');
+  if(!btn)return;
+  const id=btn.dataset.id;
+  if(btn.dataset.a==='ok'){
+    btn.disabled=true;
+    try{
+      await api(`/member/verifikasi/${id}`,{aksi:'KONFIRMASI'});
+      await load();
+    }catch(err){
+      $('#err').textContent=err.message;
+      btn.disabled=false;
+    }
+  }else{
+    activeRejectId=id;
+    $('#tolakDesc').textContent=`Laporkan bahwa masuk menggunakan plat ${btn.dataset.plat} bukan Anda.`;
+    $('#tolakNote').value='';
+    $('#dTolak').showModal();
+  }
+};
+
+$('#tolakCancel').onclick=()=>$('#dTolak').close();
+$('#fTolak').onsubmit=async e=>{
+  e.preventDefault();
+  if(!activeRejectId)return;
+  $('#tolakSubmit').disabled=true;
+  try{
+    await api(`/member/verifikasi/${activeRejectId}`,{aksi:'TOLAK',catatan:$('#tolakNote').value.trim()||null});
+    $('#dTolak').close();
+    activeRejectId=null;
+    await load();
+  }catch(err){
+    $('#err').textContent=err.message;
+  }finally{
+    $('#tolakSubmit').disabled=false;
+  }
+};
+
+$('#bRefresh').onclick=load;
+$('#bLogout').onclick=async()=>{
+  await fetch('/api/v1/logout',{method:'POST',credentials:'same-origin'});
+  location.href='/login';
+};
+
+load();
+setInterval(load,30000);
+</script>
+</body>
+</html>

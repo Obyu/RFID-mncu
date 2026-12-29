@@ -782,3 +782,255 @@ def test_login_sesi_satpam_terbatas_ke_pos(client, testing_session_local):
     assert client.get("/admin").status_code == 403
     assert client.get("/api/v1/admin/pengguna").status_code == 403
 
+
+def test_pos_cek_nim_ada_dan_tidak_ada(client, testing_session_local):
+    buat_petugas(testing_session_local, "satpam", "SATPAM")
+    buat_pengguna(testing_session_local)
+
+    ada = client.get(
+        "/api/v1/pos/cek-nim",
+        auth=("satpam", "test123"),
+        params={"nim": "test001"},
+    )
+    assert ada.status_code == 200
+    data = ada.json()
+    assert data["ada"] is True
+    assert data["bisa_diproses"] is True
+    assert data["sedang_di_dalam"] is False
+    assert data["nama"] == "Pengguna Pengujian"
+    assert data["plat"] == "B 1234 XYZ"
+
+    tidak = client.get(
+        "/api/v1/pos/cek-nim",
+        auth=("satpam", "test123"),
+        params={"nim": "99999999"},
+    )
+    assert tidak.status_code == 200
+    assert tidak.json()["ada"] is False
+
+
+def test_pos_manual_nim_masuk_dan_keluar(client, testing_session_local):
+    buat_petugas(testing_session_local, "satpam", "SATPAM")
+    buat_pengguna(testing_session_local)
+
+    masuk = client.post(
+        "/api/v1/pos/manual-nim",
+        auth=("satpam", "test123"),
+        json={
+            "nomor_induk": "TEST001",
+            "nama": "Nama Konfirmasi",
+            "plat_nomor": "B 7788 ABC",
+            "jenis": "MOTOR",
+        },
+    )
+    assert masuk.status_code == 200
+    assert masuk.json()["action"] == "check_in"
+    assert masuk.json()["nama"] == "Nama Konfirmasi"
+    assert masuk.json()["plat"] == "B 7788 ABC"
+
+    cek = client.get(
+        "/api/v1/pos/cek-nim",
+        auth=("satpam", "test123"),
+        params={"nim": "TEST001"},
+    )
+    assert cek.status_code == 200
+    assert cek.json()["sedang_di_dalam"] is True
+
+    keluar = client.post(
+        "/api/v1/pos/manual-nim",
+        auth=("satpam", "test123"),
+        json={
+            "nomor_induk": "TEST001",
+            "nama": "Nama Konfirmasi",
+            "plat_nomor": "B 7788 ABC",
+            "jenis": "MOTOR",
+        },
+    )
+    assert keluar.status_code == 200
+    assert keluar.json()["action"] == "check_out"
+
+    with testing_session_local() as db:
+        log = db.scalar(select(main.Log))
+        assert log.status == "SELESAI"
+        assert log.metode == "LUPA_KARTU"
+        assert log.petugas_keluar == "satpam"
+
+
+def test_pos_manual_nim_ditolak_jika_tidak_ada_atau_nonaktif(
+    client, testing_session_local
+):
+    buat_petugas(testing_session_local, "satpam", "SATPAM")
+    buat_pengguna(testing_session_local, aktif=False)
+
+    kosong = client.post(
+        "/api/v1/pos/manual-nim",
+        auth=("satpam", "test123"),
+        json={
+            "nomor_induk": "TIDAKADA",
+            "nama": "Budi",
+            "plat_nomor": "B 1111 AAA",
+        },
+    )
+    assert kosong.status_code == 404
+
+    nonaktif = client.post(
+        "/api/v1/pos/manual-nim",
+        auth=("satpam", "test123"),
+        json={
+            "nomor_induk": "TEST001",
+            "nama": "Budi",
+            "plat_nomor": "B 1234 XYZ",
+        },
+    )
+    assert nonaktif.status_code == 403
+
+
+def test_pos_cek_nim_tanpa_login_ditolak(client):
+    assert client.get("/api/v1/pos/cek-nim", params={"nim": "TEST001"}).status_code == 401
+
+
+def test_member_daftar_login_dashboard_dan_verifikasi_plat_berbeda(
+    client, testing_session_local
+):
+    buat_petugas(testing_session_local, "satpam", "SATPAM")
+    buat_petugas(testing_session_local, "admin", "ADMIN_IT")
+
+    # 1. Civitas mendaftar lewat portal sekaligus membuat akun member.
+    res_daftar = client.post(
+        "/api/v1/portal/daftar",
+        json={
+            "nama": "Nadia Mahasiswa",
+            "peran": "MAHASISWA",
+            "nomor_induk": "20260001",
+            "plat_nomor": "B 1122 RNW",
+            "jenis": "MOTOR",
+            "password": "password123",
+        },
+    )
+    assert res_daftar.status_code == 201
+    assert res_daftar.json()["akun_member_dibuat"] is True
+
+    # Admin menyetujui pendaftaran.
+    with testing_session_local() as db:
+        u = db.scalar(select(main.Pengguna).where(main.Pengguna.nomor_induk == "20260001"))
+        uid = u.id
+    assert (
+        client.patch(
+            f"/api/v1/admin/pengguna/{uid}",
+            auth=("admin", "test123"),
+            json={"status_verifikasi": "DISETUJUI"},
+        ).status_code
+        == 200
+    )
+
+    # 2. POS mencatat masuk manual NIM dengan plat berbeda -> buat notifikasi verifikasi.
+    masuk = client.post(
+        "/api/v1/pos/manual-nim",
+        auth=("satpam", "test123"),
+        json={
+            "nomor_induk": "20260001",
+            "nama": "Nadia Mahasiswa",
+            "plat_nomor": "B 9988 ZZZ",
+            "jenis": "MOTOR",
+        },
+    )
+    assert masuk.status_code == 200
+    assert masuk.json()["perlu_verifikasi_member"] is True
+    notif_id = masuk.json()["notifikasi_id"]
+    assert notif_id is not None
+
+    # 3. Member login pakai NIM -> diarahkan ke /member dan tidak bisa akses /admin.
+    login = client.post(
+        "/api/v1/login",
+        json={"username": "20260001", "password": "password123"},
+    )
+    assert login.status_code == 200
+    assert login.json()["role"] == "MEMBER"
+    assert login.json()["redirect"] == "/member"
+    assert client.get("/member").status_code == 200
+    assert client.get("/api/v1/admin/pengguna").status_code == 401
+
+    # 4. Member melihat dashboard berisi profil, statistik jam parkir, dan notifikasi menunggu.
+    dash = client.get("/api/v1/member/dashboard")
+    assert dash.status_code == 200
+    body = dash.json()
+    assert body["profil"]["nomor_induk"] == "20260001"
+    assert body["statistik"]["total_kunjungan"] == 1
+    assert body["statistik"]["sedang_di_dalam"] is True
+    assert body["statistik"]["jumlah_verifikasi_menunggu"] == 1
+    assert body["verifikasi_menunggu"][0]["plat_input"] == "B 9988 ZZZ"
+    assert body["verifikasi_menunggu"][0]["plat_terdaftar"] == "B 1122 RNW"
+
+    # 5. Member mengonfirmasi bahwa itu memang dirinya.
+    jawab = client.post(
+        f"/api/v1/member/verifikasi/{notif_id}",
+        json={"aksi": "KONFIRMASI"},
+    )
+    assert jawab.status_code == 200
+    assert jawab.json()["status"] == "DIKONFIRMASI"
+
+    # Notifikasi sudah tidak menunggu.
+    dash2 = client.get("/api/v1/member/dashboard").json()
+    assert dash2["statistik"]["jumlah_verifikasi_menunggu"] == 0
+    assert len(dash2["riwayat_verifikasi"]) == 1
+
+    # Double-answer ditolak.
+    ulang = client.post(
+        f"/api/v1/member/verifikasi/{notif_id}",
+        json={"aksi": "TOLAK"},
+    )
+    assert ulang.status_code == 409
+
+
+def test_member_bisa_menolak_plat_berbeda_dan_terisolasi(
+    client, testing_session_local
+):
+    buat_petugas(testing_session_local, "satpam", "SATPAM")
+    buat_petugas(testing_session_local, "admin", "ADMIN_IT")
+    buat_pengguna(testing_session_local)
+
+    with testing_session_local() as db:
+        u = db.scalar(select(main.Pengguna).where(main.Pengguna.nomor_induk == "TEST001"))
+        pid = u.id
+
+    # Admin membuatkan akun member.
+    res_m = client.post(
+        f"/api/v1/admin/pengguna/{pid}/akun-member",
+        auth=("admin", "test123"),
+        json={"password": "memberpass"},
+    )
+    assert res_m.status_code == 200
+
+    masuk = client.post(
+        "/api/v1/pos/manual-nim",
+        auth=("satpam", "test123"),
+        json={
+            "nomor_induk": "TEST001",
+            "nama": "Pengguna Pengujian",
+            "plat_nomor": "D 4455 QWE",
+            "jenis": "MOTOR",
+        },
+    )
+    notif_id = masuk.json()["notifikasi_id"]
+
+    # Login member dan laporkan "Bukan saya".
+    client.post("/api/v1/login", json={"username": "TEST001", "password": "memberpass"})
+    tolak = client.post(
+        f"/api/v1/member/verifikasi/{notif_id}",
+        json={"aksi": "TOLAK", "catatan": "Saya sedang di rumah"},
+    )
+    assert tolak.status_code == 200
+    assert tolak.json()["status"] == "DITOLAK"
+
+    with testing_session_local() as db:
+        log = db.scalar(select(main.Log))
+        assert "ALERT MEMBER: BUKAN SAYA" in log.catatan
+        assert "Saya sedang di rumah" in log.catatan
+
+
+def test_member_dashboard_tanpa_login_ditolak(client):
+    assert client.get("/api/v1/member/dashboard").status_code == 401
+    assert client.get("/member", follow_redirects=False).status_code == 303
+
+
+

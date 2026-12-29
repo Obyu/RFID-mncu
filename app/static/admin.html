@@ -147,6 +147,7 @@ td.mono{font-family:"Red Hat Mono",ui-monospace,monospace;font-size:12.5px}
         <label>Plat nomor<input name="plat_nomor" required placeholder="B 1122 RNW"></label>
       </div>
       <label>UID KTM (tap di reader USB)<input name="uid_rfid" autocomplete="off" placeholder="kosongkan jika belum ditautkan"></label>
+      <label>Password akun member (opsional, min. 6 karakter)<input name="password" type="password" minlength="6" autocomplete="new-password" placeholder="Untuk login member pakai NIM"></label>
       <button class="p">Simpan</button>
     </form>
     <div id="msg" role="alert"></div>
@@ -175,11 +176,12 @@ async function load(){const d=await A('/pengguna');
  $('#kNoUid').textContent=d.filter(u=>!u.uid_rfid).length;
  $('#rows').innerHTML=d.map(u=>`<tr class="${u.aktif?'':'off'}"><td>${esc(u.nama)}<br><small>${esc(u.nomor_induk)}</small></td><td>${u.peran}</td><td class="mono">${esc(u.plat)} (${u.jenis})</td>
  <td class="mono">${u.uid_rfid?esc(u.uid_rfid):'<span class="pend">Belum ditautkan</span>'}</td><td>${u.status_verifikasi==='MENUNGGU'?'<span class="pend">Menunggu verifikasi</span>':u.status_verifikasi==='DITOLAK'?'Ditolak':(u.aktif?'Aktif':'Nonaktif')}</td>
- <td><div class="act">${u.status_verifikasi==='MENUNGGU'?`<button data-a="ver" data-id="${u.id}" data-s="DISETUJUI">Setujui</button><button data-a="ver" data-id="${u.id}" data-s="DITOLAK">Tolak</button>`:''}<button data-a="uid" data-id="${u.id}">${u.uid_rfid?'Ganti/lepas UID':'Taut UID'}</button><button data-a="aktif" data-id="${u.id}" data-v="${u.aktif}">${u.aktif?'Nonaktifkan':'Aktifkan'}</button></div></td></tr>`).join('')||'<tr><td colspan=6>Belum ada civitas terdaftar.</td></tr>'}
-$('#f').onsubmit=async e=>{e.preventDefault();const b=Object.fromEntries(new FormData(e.target));
+ <td><div class="act">${u.status_verifikasi==='MENUNGGU'?`<button data-a="ver" data-id="${u.id}" data-s="DISETUJUI">Setujui</button><button data-a="ver" data-id="${u.id}" data-s="DITOLAK">Tolak</button>`:''}<button data-a="uid" data-id="${u.id}">${u.uid_rfid?'Ganti/lepas UID':'Taut UID'}</button><button data-a="member" data-id="${u.id}" data-un="${esc(u.member_username||u.nomor_induk||'')}">${u.punya_akun_member?'Reset Member':'Buat Member'}</button><button data-a="aktif" data-id="${u.id}" data-v="${u.aktif}">${u.aktif?'Nonaktifkan':'Aktifkan'}</button></div></td></tr>`).join('')||'<tr><td colspan=6>Belum ada civitas terdaftar.</td></tr>'}
+$('#f').onsubmit=async e=>{e.preventDefault();const b=Object.fromEntries(new FormData(e.target));if(!b.password?.trim())delete b.password;
  try{await A('/pengguna','POST',b);e.target.reset();say('Tersimpan.',1);load()}catch(x){say(x.message)}};
 $('#rows').onclick=async e=>{const t=e.target,id=t.dataset.id;if(!id)return;
  try{if(t.dataset.a==='uid'){const v=prompt('Tap KTM di reader lalu Enter. Kosongkan untuk melepas kartu:');if(v===null)return;await A('/pengguna/'+id,'PATCH',{uid_rfid:v.trim()||null})}
+ else if(t.dataset.a==='member'){const pw=prompt(`Password akun member (min. 6 karakter)${t.dataset.un?' untuk '+t.dataset.un:''}:`);if(!pw)return;const res=await A('/pengguna/'+id+'/akun-member','POST',{password:pw});say(`Akun member aktif (username: ${res.username}).`,1);load();return}
  else if(t.dataset.a==='ver'){const b={status_verifikasi:t.dataset.s};if(b.status_verifikasi==='DITOLAK'){const r=prompt('Alasan penolakan (tampil di portal):');if(!r)return;b.catatan_admin=r}await A('/pengguna/'+id,'PATCH',b)}
  else await A('/pengguna/'+id,'PATCH',{aktif:t.dataset.v!=='true'});say('Diperbarui.',1);load()}catch(x){say(x.message)}};
 const savedTheme=localStorage.getItem('elog-theme');

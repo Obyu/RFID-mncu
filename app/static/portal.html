@@ -120,9 +120,11 @@ button:focus-visible{outline:3px solid #FFFFFF;outline-offset:2px}
         <label>Plat nomor<input name="plat_nomor" required placeholder="B 1122 RNW"></label>
         <label>Jenis kendaraan<select name="jenis"><option>MOTOR</option><option>MOBIL</option></select></label>
       </div>
+      <label>Password akun member (opsional, min. 6 karakter)<input name="password" type="password" minlength="6" autocomplete="new-password" placeholder="Untuk login ke /member (pakai NIM)"></label>
       <button class="btn-pri">Kirim pendaftaran</button>
     </form>
     <div class="msg" id="m1" role="alert"></div>
+    <p class="sub" style="margin-top:12px">Sudah punya akun member? <a href="/login" style="color:var(--cobalt);font-weight:600;text-decoration:none">Masuk di sini</a></p>
   </section>
 
   <div class="span-5 col">
@@ -154,7 +156,8 @@ const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"]/g,c=>(
 async function J(u,b){const r=await fetch('/api/v1/portal'+u,b?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}:{});
  const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(typeof d.detail==='string'?d.detail:(d.detail?.[0]?.msg||'Input tidak valid'));return d}
 $('#f').onsubmit=async e=>{e.preventDefault();const m=$('#m1');
- try{await J('/daftar',Object.fromEntries(new FormData(e.target)));e.target.reset();m.className='msg good';m.textContent='Terkirim. Cek statusnya di samping setelah beberapa saat.'}
+ const b=Object.fromEntries(new FormData(e.target));if(!b.password?.trim())delete b.password;
+ try{const res=await J('/daftar',b);e.target.reset();m.className='msg good';m.textContent=res.akun_member_dibuat?'Terkirim & akun member aktif. Anda bisa login dengan NIM di /login.':'Terkirim. Cek statusnya di samping setelah beberapa saat.'}
  catch(x){m.className='msg bad';m.textContent=x.message}};
 $('#s').onsubmit=async e=>{e.preventDefault();const m=$('#m2'),q=new URLSearchParams(new FormData(e.target));
  try{const d=await J('/status?'+q);const t={MENUNGGU:'Menunggu verifikasi admin.',DISETUJUI:d.kartu_terpasang?'Disetujui. Kartu KTM sudah aktif.':'Disetujui. Datang ke admin untuk menautkan KTM Anda.',DITOLAK:'Ditolak.'}[d.status_verifikasi];

@@ -408,7 +408,7 @@ button:focus-visible,a:focus-visible{
             <path d="M4 20c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"></path>
           </svg>
           <span class="input-sep" aria-hidden="true"></span>
-          <input id="username" name="username" autocomplete="username" placeholder="Masukkan username" required autofocus>
+          <input id="username" name="username" autocomplete="username" placeholder="Username atau NIM" required autofocus>
         </label>
 
         <label class="input-pill" for="password">
@@ -455,8 +455,8 @@ button:focus-visible,a:focus-visible{
         <span class="avatar a3">CV</span>
       </div>
       <div class="strip-copy">
-        <strong>Akses Satpam, Admin &amp; Civitas</strong>
-        <span>Cek status verifikasi KTM tanpa login</span>
+        <strong>Akses Satpam, Admin &amp; Member</strong>
+        <span>Masuk dengan NIM untuk dashboard member</span>
       </div>
       <span class="circle-arrow" aria-hidden="true">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -471,7 +471,7 @@ button:focus-visible,a:focus-visible{
 const $ = s => document.querySelector(s);
 const params = new URLSearchParams(location.search);
 const nextParam = params.get('next');
-const safeDest = (nextParam === '/pos' || nextParam === '/admin') ? nextParam : null;
+const safeDest = (nextParam === '/pos' || nextParam === '/admin' || nextParam === '/member') ? nextParam : null;
 
 const savedTheme = localStorage.getItem('elog-theme');
 const preferDark = savedTheme ? savedTheme === 'malam' : matchMedia('(prefers-color-scheme: dark)').matches;

@@ -32,6 +32,7 @@ body.malam{
   --shadow:0 18px 42px rgba(0,0,0,.45);
 }
 *{box-sizing:border-box}
+[hidden]{display:none !important}
 body{margin:0;min-height:100vh;background:var(--canvas);color:var(--ink);font:14.5px/1.45 "Rubik",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
 main{max-width:1280px;margin:0 auto;padding:24px 16px 36px;display:grid;grid-template-columns:repeat(12,1fr);gap:18px}
 
@@ -69,6 +70,11 @@ button:focus-visible,input:focus-visible,select:focus-visible,a.btn:focus-visibl
 #rfid:focus{outline:none;background:var(--white);border-color:var(--cobalt);box-shadow:0 0 0 3px color-mix(in srgb,var(--cobalt) 22%,transparent)}
 #err{min-height:0;font-size:13px;font-weight:500;color:var(--no)}
 #err:not(:empty){padding:10px 14px;border-radius:var(--r-sm);background:var(--no-bg)}
+.scan-help{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:12.5px;color:var(--slate)}
+.scan-help button{padding:6px 12px;font-size:12.5px;background:var(--mist);color:var(--cobalt);border:1px solid var(--bd);border-radius:8px}
+.scan-help button:hover{background:var(--mist-hi)}
+.deny-nim{margin:0 auto 14px;display:block;padding:7px 14px;font-size:12.5px;background:#050814;color:#FFFFFF;border-radius:999px}
+.deny-nim:hover{opacity:.9;background:#050814}
 
 .banner-wrap{border-radius:16px;overflow:hidden;background:var(--mist);display:flex;flex-direction:column;justify-content:space-between;min-height:178px;border:1px solid var(--bd)}
 .standby{margin:auto;text-align:center;padding:24px 16px;color:var(--slate);font-size:14px}
@@ -123,7 +129,21 @@ dialog::backdrop{background:rgba(5,8,20,.56)}
 dialog b{display:block;font:700 19px "Rubik",system-ui,sans-serif;margin-bottom:12px}
 dialog label{display:block;margin:10px 0;color:var(--slate);font-size:12.5px;font-weight:500}
 dialog input,dialog select{width:100%;margin-top:4px;border:1px solid var(--bd)}
-dialog .bar{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
+dialog .bar{display:flex;gap:8px;justify-content:flex-end;margin-top:16px;flex-wrap:wrap}
+.dlg-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
+.dlg-head b{margin:0}
+.dlg-close{width:32px;height:32px;padding:0;display:grid;place-items:center;border-radius:999px;font-size:18px;line-height:1}
+.dlg-sub{margin:0 0 12px;color:var(--slate);font-size:13px}
+.nim-status{padding:12px 14px;border-radius:var(--r-md);font-size:13.5px;margin-bottom:12px;border-left:4px solid transparent}
+.nim-status strong{display:block;font-size:14.5px;margin-bottom:2px}
+.nim-status.ok{background:var(--ok-bg);color:var(--ok);border-left-color:var(--ok)}
+.nim-status.warn{background:var(--am-bg);color:var(--am);border-left-color:var(--am)}
+.nim-status.no{background:var(--no-bg);color:var(--no);border-left-color:var(--no)}
+.nim-err{min-height:0;font-size:13px;font-weight:500;color:var(--no);margin-top:8px}
+.nim-err:not(:empty){padding:9px 12px;border-radius:var(--r-sm);background:var(--no-bg)}
+.nim-hint{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:9px 12px;border-radius:var(--r-sm);background:var(--mist);font-size:12px;color:var(--slate);margin-top:8px}
+.nim-hint button{padding:4px 10px;font-size:11.5px;background:var(--white);border:1px solid var(--bd);color:var(--cobalt);border-radius:6px}
+.mono-up{font-family:"Red Hat Mono",ui-monospace,monospace;text-transform:uppercase}
 
 @media(max-width:920px){
   .span-7,.span-5{grid-column:span 12}
@@ -165,10 +185,14 @@ dialog .bar{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
       <span class="sub" style="font-family:'Red Hat Mono',monospace">POS-01</span>
     </div>
     <input id="rfid" autocomplete="off" placeholder="Tempelkan KTM di reader, atau ketik UID lalu Enter">
+    <div class="scan-help">
+      <span>Kartu KTM tidak terbaca?</span>
+      <button type="button" id="bNim">Input NIM Mahasiswa</button>
+    </div>
     <div id="err" role="alert"></div>
     <div class="banner-wrap">
       <div id="standby" class="standby"><b>Siap Scan</b>Tempelkan kartu KTM untuk menampilkan plat nomor &amp; status.</div>
-      <section id="banner" hidden><div class="plat" id="bPlat"></div><div class="info" id="bInfo"></div><div class="st" id="bSt"></div></section>
+      <section id="banner" hidden><div class="plat" id="bPlat"></div><div class="info" id="bInfo"></div><button type="button" id="bDenyNim" class="deny-nim" hidden>Kartu tidak terbaca? Cek NIM Mahasiswa</button><div class="st" id="bSt"></div></section>
     </div>
   </section>
 
@@ -222,14 +246,60 @@ dialog .bar{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
   </form>
 </dialog>
 
+<dialog id="dNim" aria-labelledby="dNimTitle">
+  <div class="dlg-head">
+    <b id="dNimTitle">Cek NIM Mahasiswa</b>
+    <button type="button" class="dlg-close" id="nimClose" aria-label="Tutup popup">&times;</button>
+  </div>
+
+  <form id="fCekNim">
+    <p class="dlg-sub">Jika kartu KTM tidak terbaca, masukkan NIM untuk memeriksa apakah data mahasiswa terdaftar.</p>
+    <label>NIM<input id="nimInput" name="nim" required minlength="3" maxlength="30" autocomplete="off" placeholder="Contoh: 2024102088" style="font-family:'Red Hat Mono',ui-monospace,monospace"></label>
+    <div id="nimErr" class="nim-err" role="alert"></div>
+    <div class="bar">
+      <button type="button" id="nimCancel1">Batal</button>
+      <button type="submit" class="pri" id="nimCekBtn">Cek Data</button>
+    </div>
+  </form>
+
+  <div id="nimResult" hidden>
+    <div id="nimStatusBox" class="nim-status" role="status"></div>
+
+    <form id="fNimEntry" hidden>
+      <label>Nama lengkap<input id="nimNama" name="nama" required minlength="2" maxlength="120" autocomplete="off" placeholder="Masukkan nama sesuai KTM"></label>
+      <label>Plat nomor<input id="nimPlat" name="plat_nomor" required class="mono-up" autocomplete="off" placeholder="Contoh: B 1234 XYZ"></label>
+      <label>Jenis kendaraan<select id="nimJenis" name="jenis"><option value="MOTOR">MOTOR</option><option value="MOBIL">MOBIL</option></select></label>
+      <div class="nim-hint" id="nimHint">
+        <span id="nimHintText"></span>
+        <button type="button" id="nimFillBtn">Isi otomatis</button>
+      </div>
+      <div id="nimPlatWarn" class="nim-status warn" style="margin:8px 0 0;font-size:12.5px" hidden>Plat berbeda dari data terdaftar. Notifikasi verifikasi akan dikirim ke akun Member.</div>
+      <div id="nimSubmitErr" class="nim-err" role="alert"></div>
+      <div class="bar">
+        <button type="button" id="nimBack1">Ubah NIM</button>
+        <button type="button" id="nimCancel2">Batal</button>
+        <button type="submit" class="pri" id="nimSubmitBtn">Catat Masuk</button>
+      </div>
+    </form>
+
+    <div id="nimNoFormActions" class="bar" hidden>
+      <button type="button" id="nimBack2">Coba NIM lain</button>
+      <button type="button" id="nimToTamu" class="pri" hidden>Catat Tamu</button>
+      <button type="button" id="nimCancel3">Tutup</button>
+    </div>
+  </div>
+</dialog>
+
 <script>
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 let tab='DI_DALAM',AC;
-async function J(u,b){const r=await fetch('/api/v1'+u,b?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}:{});
- const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(typeof d.detail==='string'?d.detail:'Input tidak valid');return d}
+async function J(u,b){const r=await fetch('/api/v1'+u,{credentials:'same-origin',...(b?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}:{})});
+ const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(typeof d.detail==='string'?d.detail:(d.detail?.[0]?.msg||'Input tidak valid'));return d}
 function beep(f,n){AC=AC||new AudioContext();for(let i=0;i<n;i++){const o=AC.createOscillator();o.connect(AC.destination);o.frequency.value=f;o.start(AC.currentTime+i*.25);o.stop(AC.currentTime+i*.25+.15)}}
 function show(e){$('#standby').hidden=true;$('#banner').hidden=false;$('#banner').className=e.action;
- $('#bPlat').textContent=e.plat||'— — —';$('#bInfo').textContent=e.nama+(e.peran?' · '+e.peran:'')+(e.reason?' ('+e.reason+')':'');
+ $('#bPlat').textContent=e.plat||'— — —';
+ $('#bInfo').textContent=e.nama+(e.peran?' · '+e.peran:'')+(e.reason?' ('+e.reason+')':'')+(e.perlu_verifikasi_member?' · Notifikasi verifikasi dikirim ke Member':'');
+ $('#bDenyNim').hidden=e.action!=='deny';
  $('#bSt').textContent={check_in:'MASUK',check_out:'KELUAR',deny:'DITOLAK'}[e.action]+' · '+e.waktu;
  e.action==='check_in'?beep(880,1):e.action==='check_out'?beep(660,2):beep(220,3)}
 async function load(){try{const s=await J('/stats');$('#kMotor').textContent=s.motor;$('#kMobil').textContent=s.mobil;$('#kOver').textContent=s.overstay;$('#kTolak').textContent=s.ditolak;
@@ -242,6 +312,131 @@ const lupa=()=>{const d=$('#dLupa');d.showModal();d.querySelector('input').focus
 $('#bLupa').onclick=lupa;$('#bTamu').onclick=()=>$('#dTamu').showModal();
 $('#fTamu').onsubmit=e=>{if(e.submitter.value!=='ok')return;const b=Object.fromEntries(new FormData(e.target));e.target.reset();run(()=>J('/tamu',b))};
 $('#fLupa').onsubmit=e=>{const p=new FormData(e.target).get('plat_nomor').trim();e.target.reset();if(p)run(()=>J('/lupa-kartu',{plat_nomor:p}))};
+
+// Alur kartu tidak terbaca -> input NIM -> pop up ada/tidak -> form nama & plat nomor
+let nimMatch=null;
+function showNimStep1(){
+  $('#fCekNim').hidden=false;
+  $('#nimResult').hidden=true;
+  $('#nimErr').textContent='';
+  $('#nimSubmitErr').textContent='';
+  $('#dNimTitle').textContent='Cek NIM Mahasiswa';
+  setTimeout(()=>$('#nimInput').focus(),0);
+}
+function openNimDialog(){
+  nimMatch=null;
+  $('#fCekNim').reset();
+  $('#fNimEntry').reset();
+  showNimStep1();
+  $('#dNim').showModal();
+  $('#nimInput').focus();
+}
+function closeNimDialog(){
+  if($('#dNim').open)$('#dNim').close();
+  $('#rfid').focus();
+}
+$('#bNim').onclick=openNimDialog;
+$('#bDenyNim').onclick=openNimDialog;
+['#nimClose','#nimCancel1','#nimCancel2','#nimCancel3'].forEach(sel=>$(sel).onclick=closeNimDialog);
+['#nimBack1','#nimBack2'].forEach(sel=>$(sel).onclick=showNimStep1);
+$('#nimToTamu').onclick=()=>{closeNimDialog();$('#dTamu').showModal()};
+$('#dNim').addEventListener('close',()=>$('#rfid').focus());
+
+$('#fCekNim').onsubmit=async e=>{
+  e.preventDefault();
+  const nim=$('#nimInput').value.trim();
+  $('#nimErr').textContent='';
+  if(nim.length<3){$('#nimErr').textContent='NIM minimal 3 karakter.';return}
+  const btn=$('#nimCekBtn');
+  btn.disabled=true;
+  try{
+    const d=await J('/pos/cek-nim?nim='+encodeURIComponent(nim));
+    $('#fCekNim').hidden=true;
+    $('#nimResult').hidden=false;
+    const box=$('#nimStatusBox');
+    if(!d.ada){
+      nimMatch=null;
+      $('#dNimTitle').textContent='Data Tidak Ada';
+      box.className='nim-status no';
+      box.innerHTML=`<strong>Data tidak ditemukan</strong>NIM ${esc(d.nomor_induk)} belum terdaftar di sistem.`;
+      $('#fNimEntry').hidden=true;
+      $('#nimNoFormActions').hidden=false;
+      $('#nimToTamu').hidden=false;
+      beep(220,2);
+    }else if(!d.bisa_diproses){
+      nimMatch=null;
+      $('#dNimTitle').textContent='Data Ditemukan';
+      box.className='nim-status warn';
+      const st=!d.aktif?'Akun sedang nonaktif.':'Pendaftaran belum disetujui admin.';
+      box.innerHTML=`<strong>Data ditemukan, belum bisa diproses</strong>${esc(d.nama)} (${esc(d.peran)} · NIM ${esc(d.nomor_induk)}) — ${st}`;
+      $('#fNimEntry').hidden=true;
+      $('#nimNoFormActions').hidden=false;
+      $('#nimToTamu').hidden=true;
+      beep(220,2);
+    }else{
+      nimMatch=d;
+      $('#dNimTitle').textContent='Data Ditemukan';
+      box.className='nim-status ok';
+      const st=d.sedang_di_dalam?'Sedang di dalam — akan dicatat KELUAR':'Belum di dalam — akan dicatat MASUK';
+      box.innerHTML=`<strong>Data ditemukan</strong>${esc(d.peran)} · NIM ${esc(d.nomor_induk)} · ${st}`;
+      $('#fNimEntry').reset();
+      $('#nimJenis').value=d.jenis||'MOTOR';
+      $('#nimHintText').textContent=`Terdaftar: ${d.nama} · ${d.plat}`;
+      $('#nimSubmitBtn').textContent=d.sedang_di_dalam?'Catat Keluar':'Catat Masuk';
+      $('#nimSubmitErr').textContent='';
+      $('#fNimEntry').hidden=false;
+      $('#nimNoFormActions').hidden=true;
+      beep(880,1);
+      setTimeout(()=>$('#nimNama').focus(),0);
+    }
+  }catch(err){
+    $('#nimErr').textContent=err.message;
+    beep(220,2);
+  }finally{
+    btn.disabled=false;
+  }
+};
+
+$('#nimFillBtn').onclick=()=>{
+  if(!nimMatch)return;
+  $('#nimNama').value=nimMatch.nama||'';
+  $('#nimPlat').value=nimMatch.plat||'';
+  $('#nimJenis').value=nimMatch.jenis||'MOTOR';
+  updateNimPlatWarn();
+};
+function updateNimPlatWarn(){
+  const warn=$('#nimPlatWarn');
+  if(!nimMatch||nimMatch.sedang_di_dalam){warn.hidden=true;return}
+  const typed=$('#nimPlat').value.replace(/\s+/g,'').toUpperCase();
+  const reg=(nimMatch.plat||'').replace(/\s+/g,'').toUpperCase();
+  warn.hidden=!typed||typed===reg;
+}
+$('#nimPlat').addEventListener('input',updateNimPlatWarn);
+$('#fNimEntry').addEventListener('reset',()=>{setTimeout(()=>{$('#nimPlatWarn').hidden=true},0)});
+
+$('#fNimEntry').onsubmit=async e=>{
+  e.preventDefault();
+  if(!nimMatch)return;
+  const btn=$('#nimSubmitBtn');
+  $('#nimSubmitErr').textContent='';
+  btn.disabled=true;
+  try{
+    const ev=await J('/pos/manual-nim',{
+      nomor_induk:nimMatch.nomor_induk,
+      nama:$('#nimNama').value.trim(),
+      plat_nomor:$('#nimPlat').value.trim(),
+      jenis:$('#nimJenis').value
+    });
+    closeNimDialog();
+    show(ev);
+    load();
+  }catch(err){
+    $('#nimSubmitErr').textContent=err.message;
+    beep(220,3);
+  }finally{
+    btn.disabled=false;
+  }
+};
 document.onkeydown=e=>{if(e.key==='F2'){e.preventDefault();$('#bTamu').click()}if(e.key==='F4'){e.preventDefault();lupa()}};
 document.querySelectorAll('.tabs [data-t]').forEach(b=>b.onclick=()=>{tab=b.dataset.t;document.querySelectorAll('.tabs [data-t]').forEach(x=>x.setAttribute('aria-pressed',x===b));load()});
 $('#q').oninput=load;
@@ -258,6 +453,14 @@ async function conn(){
    w.onmessage = m => {
      const e = JSON.parse(m.data);
      if (e.type === 'authenticated') return;
+     if (e.type === 'member_verifikasi') {
+       if (e.status === 'DITOLAK') {
+         $('#err').textContent = `ALERT MEMBER (${e.waktu}): ${e.nama} (NIM ${e.nim}) menyatakan plat ${e.plat} BUKAN dirinya!${e.catatan ? ' Catatan: ' + e.catatan : ''}`;
+         beep(220, 3);
+       }
+       load();
+       return;
+     }
      if (e.device !== 'POS-01') show(e);
      load();
    };
