@@ -17,15 +17,13 @@
   --r-xl:22px;--r-md:12px;--r-sm:10px;
   --shadow:0 18px 42px rgba(5,8,20,.22);
 }
-@media(prefers-color-scheme:dark){
-  :root{
-    --canvas:linear-gradient(135deg,#0D1A4A 0%,#080F2D 60%,#040716 100%);
-    --cobalt:#4D74FF;--cobalt-hi:#3B62F0;
-    --ink:#F1F5F9;--slate:#9AA3B8;--mist:#1B243F;--mist-hi:#243054;
-    --white:#11182D;--bd:#243054;
-    --ok:#4ADE80;--ok-bg:#143622;--no:#F87171;--no-bg:#451A1A;--am:#FCD34D;
-    --shadow:0 18px 42px rgba(0,0,0,.45);
-  }
+body.malam{
+  --canvas:linear-gradient(135deg,#0D1A4A 0%,#080F2D 60%,#040716 100%);
+  --cobalt:#4D74FF;--cobalt-hi:#3B62F0;
+  --ink:#F1F5F9;--slate:#9AA3B8;--mist:#1B243F;--mist-hi:#243054;
+  --white:#11182D;--bd:#243054;
+  --ok:#4ADE80;--ok-bg:#143622;--no:#F87171;--no-bg:#451A1A;--am:#FCD34D;
+  --shadow:0 18px 42px rgba(0,0,0,.45);
 }
 *{box-sizing:border-box}
 body{margin:0;min-height:100vh;background:var(--canvas);color:var(--ink);font:14.5px/1.45 "Rubik",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
@@ -41,13 +39,17 @@ main{max-width:1260px;margin:0 auto;padding:24px 16px 36px;display:grid;grid-tem
 
 header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:15px 22px}
 .brand{display:flex;align-items:center;gap:14px}
-.wordmark{font:700 24px/1 "Rubik",system-ui,sans-serif;letter-spacing:-.04em;color:var(--cobalt)}
-.divider{width:1.5px;height:26px;background:var(--bd)}
+.brand-logo{display:inline-flex;align-items:center;justify-content:center}
+.brand-logo img{display:block;height:44px;width:auto;object-fit:contain}
+.brand-logo .logo-dark{display:none}
+body.malam .brand-logo .logo-light{display:none}
+body.malam .brand-logo .logo-dark{display:block}
+.divider{width:1.5px;height:34px;background:var(--bd)}
 h1{margin:0;font:700 18px/1.2 "Rubik",system-ui,sans-serif;color:var(--ink)}
 .sub{margin:2px 0 0;color:var(--slate);font-size:12.5px}
-.links{display:flex;gap:8px;flex-wrap:wrap}
-a.btn{font:600 13.5px "Rubik",system-ui,sans-serif;color:var(--ink);background:var(--mist);border-radius:var(--r-sm);padding:9px 14px;text-decoration:none}
-a.btn:hover{background:var(--mist-hi)}
+.links{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+a.btn,.nav-btn{font:600 13.5px "Rubik",system-ui,sans-serif;color:var(--ink);background:var(--mist);border:1px solid transparent;border-radius:var(--r-sm);padding:9px 14px;text-decoration:none;cursor:pointer;width:auto;transition:background-color 120ms}
+a.btn:hover,.nav-btn:hover{background:var(--mist-hi)}
 
 .kpi-card{display:flex;flex-direction:column;justify-content:space-between;min-height:122px;padding:18px 20px}
 .kpi-card span{font:600 12.5px/1.2 "Rubik",system-ui,sans-serif;color:var(--slate)}
@@ -108,7 +110,10 @@ td.mono{font-family:"Red Hat Mono",ui-monospace,monospace;font-size:12.5px}
 <main>
   <header class="card span-12">
     <div class="brand">
-      <span class="wordmark">E-LOG</span>
+      <span class="brand-logo">
+        <img class="logo-light" src="/assets/mncu-logo.png" alt="MNC University">
+        <img class="logo-dark" src="/assets/mncu-logo-white.png?v=2" alt="MNC University">
+      </span>
       <span class="divider" aria-hidden="true"></span>
       <div>
         <h1>Admin · Data civitas</h1>
@@ -118,13 +123,14 @@ td.mono{font-family:"Red Hat Mono",ui-monospace,monospace;font-size:12.5px}
     <div class="links">
       <a class="btn" href="/pos">Ke Pos Satpam</a>
       <a class="btn" href="/api/v1/log.csv">Unduh CSV hari ini</a>
-      <button id="bLogout" type="button" style="font-size:13.5px;padding:9px 14px;border-radius:var(--r-sm)">Keluar</button>
+      <button id="bMalam" type="button" class="nav-btn" aria-pressed="false">Mode malam</button>
+      <button id="bLogout" type="button" class="nav-btn">Keluar</button>
     </div>
   </header>
 
   <section class="card span-3 kpi-card pri"><span>Total civitas</span><b id="kTotal">0</b><div class="swatch-row" aria-hidden="true"><i></i><i></i><i></i><i></i></div></section>
   <section class="card card-mist span-3 kpi-card warn"><span>Menunggu verifikasi</span><b id="kPend">0</b></section>
-  <section class="card card-ink span-3 kpi-card"><span>Aktif</span><b id="kAktif">0</b></section>
+  <section class="card span-3 kpi-card"><span>Aktif</span><b id="kAktif">0</b></section>
   <section class="card span-3 kpi-card"><span>Belum taut UID</span><b id="kNoUid">0</b></section>
 
   <section class="card span-4">
@@ -176,6 +182,10 @@ $('#rows').onclick=async e=>{const t=e.target,id=t.dataset.id;if(!id)return;
  try{if(t.dataset.a==='uid'){const v=prompt('Tap KTM di reader lalu Enter. Kosongkan untuk melepas kartu:');if(v===null)return;await A('/pengguna/'+id,'PATCH',{uid_rfid:v.trim()||null})}
  else if(t.dataset.a==='ver'){const b={status_verifikasi:t.dataset.s};if(b.status_verifikasi==='DITOLAK'){const r=prompt('Alasan penolakan (tampil di portal):');if(!r)return;b.catatan_admin=r}await A('/pengguna/'+id,'PATCH',b)}
  else await A('/pengguna/'+id,'PATCH',{aktif:t.dataset.v!=='true'});say('Diperbarui.',1);load()}catch(x){say(x.message)}};
+const savedTheme=localStorage.getItem('elog-theme');
+const applyTheme=dark=>{document.body.classList.toggle('malam',dark);$('#bMalam').textContent=dark?'Mode siang':'Mode malam';$('#bMalam').setAttribute('aria-pressed',String(dark))};
+applyTheme(savedTheme?savedTheme==='malam':matchMedia('(prefers-color-scheme:dark)').matches);
+$('#bMalam').onclick=()=>{const dark=!document.body.classList.contains('malam');localStorage.setItem('elog-theme',dark?'malam':'siang');applyTheme(dark)};
 $('#bLogout').onclick=async()=>{await fetch('/api/v1/logout',{method:'POST',credentials:'same-origin'});location.href='/login'};
 load();
 </script>

@@ -89,44 +89,19 @@ body{
   display:flex;
   align-items:center;
   justify-content:center;
-  margin-bottom:10px;
-  border-radius:16px;
-  transition:background-color 140ms,padding 140ms;
+  height:108px;
+  margin-bottom:18px;
 }
 .campus-logo img{
   display:block;
-  height:68px;
   width:auto;
   max-width:100%;
   object-fit:contain;
 }
-body.malam .campus-logo{
-  background:#FFFFFF;
-  padding:8px 14px;
-  box-shadow:0 8px 22px rgba(0,0,0,.28);
-}
-
-.brand{
-  display:inline-flex;
-  align-items:center;
-  gap:10px;
-  margin-bottom:12px;
-}
-.wordmark{
-  font:700 22px/1 "Rubik",system-ui,sans-serif;
-  letter-spacing:-.04em;
-  color:var(--cobalt);
-}
-.brand-div{
-  width:1.5px;
-  height:18px;
-  background:var(--bd);
-}
-.brand-tag{
-  font:600 11.5px/1 "Red Hat Mono",ui-monospace,monospace;
-  color:var(--slate);
-  letter-spacing:.02em;
-}
+.campus-logo .logo-light{height:108px}
+.campus-logo .logo-dark{display:none;height:108px}
+body.malam .campus-logo .logo-light{display:none}
+body.malam .campus-logo .logo-dark{display:block}
 
 .form-card h1{
   margin:0;
@@ -402,6 +377,9 @@ button:focus-visible,a:focus-visible{
 @media(max-width:520px){
   body{padding:16px 14px 24px}
   .form-card{padding:18px 22px 24px}
+  .campus-logo{height:92px}
+  .campus-logo .logo-light{height:92px}
+  .campus-logo .logo-dark{height:92px}
   .form-card h1{font-size:27px}
   .info-strip{padding:14px 16px}
   .strip-copy span{white-space:normal}
@@ -416,13 +394,8 @@ button:focus-visible,a:focus-visible{
       </div>
 
       <div class="campus-logo">
-        <img src="/assets/mncu-logo.jpg" alt="Logo MNC University">
-      </div>
-
-      <div class="brand">
-        <span class="wordmark">E-LOG</span>
-        <span class="brand-div" aria-hidden="true"></span>
-        <span class="brand-tag">/login</span>
+        <img class="logo-light" src="/assets/mncu-logo.png" alt="Logo MNC University">
+        <img class="logo-dark" src="/assets/mncu-logo-white.png?v=2" alt="Logo MNC University">
       </div>
 
       <h1>Masuk ke<br>E-Logbook</h1>

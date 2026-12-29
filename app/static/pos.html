@@ -44,8 +44,12 @@ main{max-width:1280px;margin:0 auto;padding:24px 16px 36px;display:grid;grid-tem
 
 header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:15px 22px}
 .brand{display:flex;align-items:center;gap:14px;margin-right:auto}
-.wordmark{font:700 24px/1 "Rubik",system-ui,sans-serif;letter-spacing:-.04em;color:var(--cobalt)}
-.divider{width:1.5px;height:26px;background:var(--bd)}
+.brand-logo{display:inline-flex;align-items:center;justify-content:center}
+.brand-logo img{display:block;height:44px;width:auto;object-fit:contain}
+.brand-logo .logo-dark{display:none}
+body.malam .brand-logo .logo-light{display:none}
+body.malam .brand-logo .logo-dark{display:block}
+.divider{width:1.5px;height:34px;background:var(--bd)}
 header h1{margin:0;font:700 18px/1.2 "Rubik",system-ui,sans-serif;color:var(--ink)}
 .sub{margin:2px 0 0;color:var(--slate);font-size:12.5px}
 .actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
@@ -87,10 +91,11 @@ body.malam .deny .st{color:#3b0a0a}
 .kpi-card b{font:700 44px/1 "Rubik",system-ui,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.03em;margin-top:8px}
 .kpi-card.pri b{color:var(--cobalt)}
 .kpi-card.warn b{color:var(--am)}
-.kpi-card.err b{color:#F87171}
+.kpi-card.err b{color:var(--no)}
 .swatch-mini{display:flex;gap:4px;margin-top:8px}
 .swatch-mini i{height:5px;flex:1;border-radius:99px;background:var(--mist-hi)}
 .swatch-mini i.on{background:var(--cobalt)}
+.kpi-card.err .swatch-mini i.on{background:var(--no)}
 .card-mist .swatch-mini i{background:rgba(5,8,20,.14)}
 .card-mist .swatch-mini i.on{background:#050814}
 .card-ink .swatch-mini i{background:rgba(255,255,255,.16)}
@@ -135,7 +140,10 @@ dialog .bar{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
 <main>
   <header class="card span-12">
     <div class="brand">
-      <span class="wordmark">E-LOG</span>
+      <span class="brand-logo">
+        <img class="logo-light" src="/assets/mncu-logo.png" alt="MNC University">
+        <img class="logo-dark" src="/assets/mncu-logo-white.png?v=2" alt="MNC University">
+      </span>
       <span class="divider" aria-hidden="true"></span>
       <div>
         <h1>Pos Satpam</h1>
@@ -168,7 +176,7 @@ dialog .bar{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
     <div class="card kpi-card pri"><span>Motor di dalam</span><b id="kMotor">0</b><div class="swatch-mini" aria-hidden="true"><i class="on"></i><i></i><i></i></div></div>
     <div class="card card-mist kpi-card"><span>Mobil di dalam</span><b id="kMobil">0</b><div class="swatch-mini" aria-hidden="true"><i class="on"></i><i class="on"></i><i></i></div></div>
     <div class="card kpi-card warn"><span>Lewat 12 jam</span><b id="kOver">0</b><div class="swatch-mini" aria-hidden="true"><i></i><i></i><i></i></div></div>
-    <div class="card card-ink kpi-card err"><span>Ditolak hari ini</span><b id="kTolak">0</b><div class="swatch-mini" aria-hidden="true"><i class="on"></i><i></i><i></i></div></div>
+    <div class="card kpi-card err"><span>Ditolak hari ini</span><b id="kTolak">0</b><div class="swatch-mini" aria-hidden="true"><i class="on"></i><i></i><i></i></div></div>
   </section>
 
   <section class="card span-12">
@@ -203,6 +211,17 @@ dialog .bar{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
   </form>
 </dialog>
 
+<dialog id="dLupa">
+  <form method="dialog" id="fLupa">
+    <b>Lupa kartu</b>
+    <label>Plat nomor civitas<input name="plat_nomor" required autocomplete="off" placeholder="B 1234 XYZ" style="text-transform:uppercase;font-family:'Red Hat Mono',ui-monospace,monospace"></label>
+    <div class="bar">
+      <button type="button" onclick="this.closest('dialog').close()">Batal</button>
+      <button value="ok" class="pri">Proses</button>
+    </div>
+  </form>
+</dialog>
+
 <script>
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 let tab='DI_DALAM',AC;
@@ -219,9 +238,10 @@ async function load(){try{const s=await J('/stats');$('#kMotor').textContent=s.m
 const run=async f=>{$('#err').textContent='';try{show(await f());load()}catch(e){$('#err').textContent=e.message;beep(220,3)}};
 $('#rfid').onkeydown=e=>{if(e.key!=='Enter')return;const uid=e.target.value.trim();e.target.value='';if(uid)run(()=>J('/tap',{device_code:'POS-01',uid}))};
 $('#rows').onclick=e=>{const id=e.target.dataset.f;if(!id)return;const c=prompt('Alasan force checkout (wajib):');if(c)run(()=>J('/force-checkout',{log_id:+id,catatan:c}))};
-const lupa=()=>{const p=prompt('Plat nomor civitas yang lupa kartu:');if(p)run(()=>J('/lupa-kartu',{plat_nomor:p}))};
+const lupa=()=>{const d=$('#dLupa');d.showModal();d.querySelector('input').focus()};
 $('#bLupa').onclick=lupa;$('#bTamu').onclick=()=>$('#dTamu').showModal();
 $('#fTamu').onsubmit=e=>{if(e.submitter.value!=='ok')return;const b=Object.fromEntries(new FormData(e.target));e.target.reset();run(()=>J('/tamu',b))};
+$('#fLupa').onsubmit=e=>{const p=new FormData(e.target).get('plat_nomor').trim();e.target.reset();if(p)run(()=>J('/lupa-kartu',{plat_nomor:p}))};
 document.onkeydown=e=>{if(e.key==='F2'){e.preventDefault();$('#bTamu').click()}if(e.key==='F4'){e.preventDefault();lupa()}};
 document.querySelectorAll('.tabs [data-t]').forEach(b=>b.onclick=()=>{tab=b.dataset.t;document.querySelectorAll('.tabs [data-t]').forEach(x=>x.setAttribute('aria-pressed',x===b));load()});
 $('#q').oninput=load;

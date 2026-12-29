@@ -385,9 +385,13 @@ def login_page(
         return RedirectResponse(_next_aman(next, p.role), status_code=303)
     return page("login.html")
 
-@app.get("/assets/mncu-logo.jpg", include_in_schema=False)
+@app.get("/assets/mncu-logo.png", include_in_schema=False)
 def mncu_logo_asset():
-    return FileResponse(os.path.join(STATIC, "mncu-logo.jpg"), media_type="image/jpeg")
+    return FileResponse(os.path.join(STATIC, "mncu-logo-nav.png"), media_type="image/png")
+
+@app.get("/assets/mncu-logo-white.png", include_in_schema=False)
+def mncu_logo_white_asset():
+    return FileResponse(os.path.join(STATIC, "mncu-logo-white.png"), media_type="image/png")
 
 @app.post("/api/v1/login")
 def api_login(b: LoginIn, request: Request, response: Response, db: Session = Depends(get_db)):
