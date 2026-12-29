@@ -1,39 +1,163 @@
 <!doctype html>
-<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Portal Civitas · E-Logbook</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700&family=Red+Hat+Mono:wght@500;700&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#eceff1;--pn:#fff;--tx:#14171c;--mu:#5d6672;--bd:#d3d8dd;--ok:#1a7f45;--no:#c62828;--am:#f2a900}
-@media(prefers-color-scheme:dark){:root{--bg:#0d1014;--pn:#171b21;--tx:#e8eaed;--mu:#9aa4b0;--bd:#2a3038;--ok:#2fb86b;--no:#ef5350}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.45 system-ui,sans-serif}
-main{max-width:520px;margin:0 auto;padding:16px;display:grid;gap:16px}h1{font-size:20px;margin:0}h2{font-size:16px;margin:0 0 8px}
-section{background:var(--pn);border:1px solid var(--bd);border-radius:10px;padding:14px}p{margin:4px 0;color:var(--mu)}
-label{display:block;margin-top:10px;color:var(--mu);font-size:14px}
-input,select,button{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--bd);border-radius:6px;padding:10px;width:100%;margin-top:4px}
-button{background:var(--tx);color:var(--bg);cursor:pointer;margin-top:14px}:focus-visible{outline:3px solid var(--am);outline-offset:1px}
-.msg{min-height:1.2em;margin-top:10px}.bad{color:var(--no)}.good{color:var(--ok)}
-.plat{display:inline-block;background:#111;color:#f5f5f0;border:3px solid #f5f5f0;outline:3px solid #111;border-radius:8px;padding:2px 14px;font:700 28px "Arial Narrow","Roboto Condensed",sans-serif;letter-spacing:.06em}
-</style></head><body><main>
-<h1>Portal Civitas</h1>
-<section><h2>Daftarkan plat nomor Anda</h2><p>Setelah disetujui admin, KTM Anda ditautkan ke plat ini di pos jaga.</p>
-<form id="f"><label>Nama lengkap<input name="nama" required></label>
-<label>Peran<select name="peran"><option>MAHASISWA</option><option>DOSEN</option><option>TENDIK</option></select></label>
-<label>NIM / NIDN / NIP<input name="nomor_induk" required></label>
-<label>Plat nomor<input name="plat_nomor" required placeholder="B 1122 RNW"></label>
-<label>Jenis kendaraan<select name="jenis"><option>MOTOR</option><option>MOBIL</option></select></label>
-<button>Kirim pendaftaran</button><div class="msg" id="m1" role="alert"></div></form></section>
-<section><h2>Cek status pendaftaran</h2>
-<form id="s"><label>NIM / NIDN / NIP<input name="nomor_induk" required></label>
-<label>Plat nomor<input name="plat_nomor" required></label><button>Cek status</button></form>
-<div class="msg" id="m2" role="status"></div></section>
-</main><script>
+:root{
+  --canvas:linear-gradient(135deg,#254EDB 0%,#17349E 58%,#102572 100%);
+  --cobalt:#1D42C2;--cobalt-hi:#1635A0;
+  --ink:#050814;--slate:#7A8294;--mist:#E8ECF5;--mist-hi:#DCE2F0;
+  --white:#FFFFFF;--bd:#E2E7F2;
+  --ok:#15803D;--ok-bg:#DCFCE7;--no:#B91C1C;--no-bg:#FEE2E2;
+  --r-xl:22px;--r-md:12px;--r-sm:10px;
+  --shadow:0 18px 42px rgba(5,8,20,.22);
+}
+@media(prefers-color-scheme:dark){
+  :root{
+    --canvas:linear-gradient(135deg,#0D1A4A 0%,#080F2D 60%,#040716 100%);
+    --cobalt:#4D74FF;--cobalt-hi:#3B62F0;
+    --ink:#F1F5F9;--slate:#9AA3B8;--mist:#1B243F;--mist-hi:#243054;
+    --white:#11182D;--bd:#243054;
+    --ok:#4ADE80;--ok-bg:#143622;--no:#F87171;--no-bg:#451A1A;
+    --shadow:0 18px 42px rgba(0,0,0,.45);
+  }
+}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:var(--canvas);color:var(--ink);font:15px/1.45 "Rubik",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+main{max-width:1060px;margin:0 auto;padding:28px 16px 36px;display:grid;grid-template-columns:repeat(12,1fr);gap:18px;align-items:start}
+
+.card{background:var(--white);border-radius:var(--r-xl);padding:24px;box-shadow:var(--shadow)}
+.card-mist{background:var(--mist)}
+.span-12{grid-column:span 12}
+.span-7{grid-column:span 7}
+.span-5{grid-column:span 5}
+
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:16px 24px}
+.brand{display:flex;align-items:center;gap:14px}
+.wordmark{font:700 26px/1 "Rubik",system-ui,sans-serif;letter-spacing:-.04em;color:var(--cobalt)}
+.divider{width:1.5px;height:26px;background:var(--bd)}
+h1{margin:0;font:700 18px/1.2 "Rubik",system-ui,sans-serif;color:var(--ink)}
+.sub{margin:2px 0 0;font-size:13px;color:var(--slate)}
+.route-pill{padding:6px 12px;border-radius:999px;background:var(--mist);color:var(--cobalt);font:600 12px/1 "Red Hat Mono",ui-monospace,monospace}
+
+.col{display:flex;flex-direction:column;gap:18px}
+h2{margin:0;font:700 20px/1.2 "Rubik",system-ui,sans-serif;letter-spacing:-.02em;color:var(--ink)}
+.kicker{display:block;font:600 11px/1 "Rubik",system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--cobalt);margin-bottom:6px}
+
+form{display:grid;gap:13px;margin-top:16px}
+.grid2{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+label{display:flex;flex-direction:column;gap:5px;font-size:12.5px;font-weight:500;color:var(--slate)}
+input,select,button{font:inherit;width:100%;border-radius:var(--r-sm);padding:11px 13px;border:1px solid transparent;background:var(--mist);color:var(--ink);transition:background-color 120ms,border-color 120ms,box-shadow 120ms}
+input[name="plat_nomor"],input[name="nomor_induk"]{font-family:"Red Hat Mono",ui-monospace,monospace}
+input[name="plat_nomor"]{text-transform:uppercase}
+input::placeholder{color:var(--slate);opacity:.8}
+input:focus,select:focus{outline:none;background:var(--white);border-color:var(--cobalt);box-shadow:0 0 0 3px color-mix(in srgb,var(--cobalt) 22%,transparent)}
+button{margin-top:4px;cursor:pointer;font-weight:600;font-size:14.5px;padding:13px 16px;border-radius:var(--r-md)}
+.btn-pri{background:var(--cobalt);color:#FFFFFF}
+.btn-pri:hover{background:var(--cobalt-hi)}
+.btn-ink{background:#050814;color:#FFFFFF}
+.btn-ink:hover{opacity:.9}
+button:focus-visible{outline:3px solid #FFFFFF;outline-offset:2px}
+
+.msg{margin-top:14px;font-size:13.5px;min-height:1.1em}
+.msg:not(:empty){padding:12px 14px;border-radius:var(--r-md);background:var(--mist);border-left:4px solid var(--cobalt)}
+.msg.bad{background:var(--no-bg);color:var(--no);border-left-color:var(--no)}
+.msg.good{background:var(--ok-bg);color:var(--ok);border-left-color:var(--ok)}
+.plat{display:inline-block;background:#050814;color:#F8FAFC;border:3px solid #FFFFFF;outline:2px solid #050814;border-radius:8px;padding:4px 13px;font:700 22px/1.1 "Red Hat Mono",ui-monospace,monospace;letter-spacing:.06em;margin-bottom:8px}
+.msg p{margin:2px 0 0;color:var(--ink)}
+
+.swatch-row{display:flex;border-radius:10px;overflow:hidden;height:14px;margin-bottom:14px}
+.swatch-row span:nth-child(1){flex:1;background:#1D42C2}
+.swatch-row span:nth-child(2){flex:1;background:#050814}
+.swatch-row span:nth-child(3){flex:1;background:#7A8294}
+.swatch-row span:nth-child(4){flex:1;background:#DCE2F0}
+
+.steps{margin:10px 0 0;padding:0;list-style:none;display:grid;gap:10px}
+.steps li{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:var(--r-md);background:var(--white);font-size:13px;color:var(--ink)}
+.steps b{width:26px;height:26px;border-radius:8px;background:var(--cobalt);color:#FFFFFF;display:grid;place-items:center;font:700 12px "Red Hat Mono",ui-monospace,monospace;flex:none}
+
+@media(max-width:780px){
+  .span-7,.span-5{grid-column:span 12}
+  .grid2{grid-template-columns:1fr}
+  .divider{display:none}
+  main{padding:18px 12px 28px}
+  .card{padding:20px}
+}
+</style>
+</head>
+<body>
+<main>
+  <header class="card span-12 topbar">
+    <div class="brand">
+      <span class="wordmark">E-LOG</span>
+      <span class="divider" aria-hidden="true"></span>
+      <div>
+        <h1>Portal Civitas</h1>
+        <p class="sub">E-Logbook Parkir RFID · Pendaftaran mandiri</p>
+      </div>
+    </div>
+    <span class="route-pill">/portal</span>
+  </header>
+
+  <section class="card span-7">
+    <span class="kicker">Pendaftaran Baru</span>
+    <h2>Daftarkan plat nomor Anda</h2>
+    <p class="sub">Setelah disetujui admin, KTM Anda ditautkan ke plat ini di pos jaga.</p>
+    <form id="f">
+      <label>Nama lengkap<input name="nama" required placeholder="Contoh: Nadia Kusuma"></label>
+      <div class="grid2">
+        <label>Peran<select name="peran"><option>MAHASISWA</option><option>DOSEN</option><option>TENDIK</option></select></label>
+        <label>NIM / NIDN / NIP<input name="nomor_induk" required placeholder="2024102088"></label>
+      </div>
+      <div class="grid2">
+        <label>Plat nomor<input name="plat_nomor" required placeholder="B 1122 RNW"></label>
+        <label>Jenis kendaraan<select name="jenis"><option>MOTOR</option><option>MOBIL</option></select></label>
+      </div>
+      <button class="btn-pri">Kirim pendaftaran</button>
+    </form>
+    <div class="msg" id="m1" role="alert"></div>
+  </section>
+
+  <div class="span-5 col">
+    <section class="card">
+      <span class="kicker">Status Verifikasi</span>
+      <h2>Cek status pendaftaran</h2>
+      <p class="sub">Masukkan NIM/NIP dan plat nomor.</p>
+      <form id="s">
+        <label>NIM / NIDN / NIP<input name="nomor_induk" required placeholder="Nomor induk"></label>
+        <label>Plat nomor<input name="plat_nomor" required placeholder="B 1122 RNW"></label>
+        <button class="btn-ink">Cek status</button>
+      </form>
+      <div class="msg" id="m2" role="status"></div>
+    </section>
+
+    <section class="card card-mist">
+      <div class="swatch-row" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+      <span class="kicker">Alur Aktivasi</span>
+      <ol class="steps">
+        <li><b>01</b><span>Kirim data identitas dan plat nomor.</span></li>
+        <li><b>02</b><span>Admin verifikasi &amp; tautkan kartu KTM.</span></li>
+        <li><b>03</b><span>Tap KTM di Pos Satpam saat masuk/keluar.</span></li>
+      </ol>
+    </section>
+  </div>
+</main>
+<script>
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 async function J(u,b){const r=await fetch('/api/v1/portal'+u,b?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}:{});
  const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(typeof d.detail==='string'?d.detail:(d.detail?.[0]?.msg||'Input tidak valid'));return d}
 $('#f').onsubmit=async e=>{e.preventDefault();const m=$('#m1');
- try{await J('/daftar',Object.fromEntries(new FormData(e.target)));e.target.reset();m.className='msg good';m.textContent='Terkirim. Cek statusnya di bawah setelah beberapa saat.'}
+ try{await J('/daftar',Object.fromEntries(new FormData(e.target)));e.target.reset();m.className='msg good';m.textContent='Terkirim. Cek statusnya di samping setelah beberapa saat.'}
  catch(x){m.className='msg bad';m.textContent=x.message}};
 $('#s').onsubmit=async e=>{e.preventDefault();const m=$('#m2'),q=new URLSearchParams(new FormData(e.target));
  try{const d=await J('/status?'+q);const t={MENUNGGU:'Menunggu verifikasi admin.',DISETUJUI:d.kartu_terpasang?'Disetujui. Kartu KTM sudah aktif.':'Disetujui. Datang ke admin untuk menautkan KTM Anda.',DITOLAK:'Ditolak.'}[d.status_verifikasi];
- m.className='msg';m.innerHTML=`<span class="plat">${esc(d.plat)}</span><p>${esc(d.nama)}: ${t} ${esc(d.catatan_admin||'')}</p>`}
+ m.className='msg';m.innerHTML=`<span class="plat">${esc(d.plat)}</span><p><strong>${esc(d.nama)}</strong>: ${t} ${esc(d.catatan_admin||'')}</p>`}
  catch(x){m.className='msg bad';m.textContent=x.message}};
-</script></body></html>
+</script>
+</body>
+</html>

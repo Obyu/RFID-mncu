@@ -1,38 +1,174 @@
 <!doctype html>
-<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Admin · E-Logbook</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700&family=Red+Hat+Mono:wght@500;700&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#eceff1;--pn:#fff;--tx:#14171c;--mu:#5d6672;--bd:#d3d8dd;--ok:#1a7f45;--no:#c62828;--am:#f2a900}
-@media(prefers-color-scheme:dark){:root{--bg:#0d1014;--pn:#171b21;--tx:#e8eaed;--mu:#9aa4b0;--bd:#2a3038;--ok:#2fb86b;--no:#ef5350}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.4 system-ui,sans-serif}
-main{max-width:1100px;margin:0 auto;padding:16px;display:grid;gap:16px}h1,h2{margin:0}h1{font-size:18px}h2{font-size:16px}
-section{background:var(--pn);border:1px solid var(--bd);border-radius:10px;padding:14px}
-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-top:10px}label{color:var(--mu);font-size:13px}
-input,select,button{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--bd);border-radius:6px;padding:8px 10px;width:100%}
-button{cursor:pointer;width:auto}button.p{background:var(--tx);color:var(--bg);align-self:end}:focus-visible{outline:3px solid var(--am);outline-offset:1px}
-.wrap{overflow-x:auto;margin-top:10px}table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:8px;border-bottom:1px solid var(--bd);white-space:nowrap}
-.off td{color:var(--mu)}.pend{color:var(--am);font-weight:600}#msg{min-height:1.2em}.bad{color:var(--no)}.good{color:var(--ok)}
-</style></head><body><main>
-<h1>Admin · Data civitas</h1>
-<section><h2>Daftarkan KTM dan plat nomor</h2>
-<form id="f"><label>Nama<input name="nama" required></label>
-<label>Peran<select name="peran"><option>MAHASISWA</option><option>DOSEN</option><option>TENDIK</option></select></label>
-<label>NIM / NIDN / NIP<input name="nomor_induk"></label>
-<label>Plat nomor<input name="plat_nomor" required placeholder="B 1122 RNW"></label>
-<label>Jenis kendaraan<select name="jenis"><option>MOTOR</option><option>MOBIL</option></select></label>
-<label>UID KTM (tap di reader USB)<input name="uid_rfid" autocomplete="off" placeholder="kosongkan jika belum ditautkan"></label>
-<button class="p">Simpan</button></form><div id="msg" role="alert"></div></section>
-<section><h2>Daftar civitas</h2><div class="wrap"><table><thead><tr><th>Nama</th><th>Peran</th><th>Plat</th><th>UID KTM</th><th>Status</th><th></th></tr></thead><tbody id="rows"></tbody></table></div></section>
-<p><a href="/pos">Ke Pos Satpam</a> · <a href="/api/v1/log.csv">Unduh CSV hari ini</a></p>
-</main><script>
+:root{
+  --canvas:linear-gradient(135deg,#254EDB 0%,#17349E 58%,#102572 100%);
+  --cobalt:#1D42C2;--cobalt-hi:#1635A0;
+  --ink:#050814;--slate:#7A8294;--mist:#E8ECF5;--mist-hi:#DCE2F0;
+  --white:#FFFFFF;--bd:#E2E7F2;
+  --ok:#15803D;--ok-bg:#DCFCE7;--no:#B91C1C;--no-bg:#FEE2E2;--am:#B45309;
+  --r-xl:22px;--r-md:12px;--r-sm:10px;
+  --shadow:0 18px 42px rgba(5,8,20,.22);
+}
+@media(prefers-color-scheme:dark){
+  :root{
+    --canvas:linear-gradient(135deg,#0D1A4A 0%,#080F2D 60%,#040716 100%);
+    --cobalt:#4D74FF;--cobalt-hi:#3B62F0;
+    --ink:#F1F5F9;--slate:#9AA3B8;--mist:#1B243F;--mist-hi:#243054;
+    --white:#11182D;--bd:#243054;
+    --ok:#4ADE80;--ok-bg:#143622;--no:#F87171;--no-bg:#451A1A;--am:#FCD34D;
+    --shadow:0 18px 42px rgba(0,0,0,.45);
+  }
+}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:var(--canvas);color:var(--ink);font:14.5px/1.45 "Rubik",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+main{max-width:1260px;margin:0 auto;padding:24px 16px 36px;display:grid;grid-template-columns:repeat(12,1fr);gap:18px;align-items:start}
+
+.card{background:var(--white);border-radius:var(--r-xl);padding:22px;box-shadow:var(--shadow)}
+.card-mist{background:var(--mist)}
+.card-ink{background:#050814;color:#FFFFFF}
+.span-12{grid-column:span 12}
+.span-8{grid-column:span 8}
+.span-4{grid-column:span 4}
+.span-3{grid-column:span 3}
+
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:15px 22px}
+.brand{display:flex;align-items:center;gap:14px}
+.wordmark{font:700 24px/1 "Rubik",system-ui,sans-serif;letter-spacing:-.04em;color:var(--cobalt)}
+.divider{width:1.5px;height:26px;background:var(--bd)}
+h1{margin:0;font:700 18px/1.2 "Rubik",system-ui,sans-serif;color:var(--ink)}
+.sub{margin:2px 0 0;color:var(--slate);font-size:12.5px}
+.links{display:flex;gap:8px;flex-wrap:wrap}
+a.btn{font:600 13.5px "Rubik",system-ui,sans-serif;color:var(--ink);background:var(--mist);border-radius:var(--r-sm);padding:9px 14px;text-decoration:none}
+a.btn:hover{background:var(--mist-hi)}
+
+.kpi-card{display:flex;flex-direction:column;justify-content:space-between;min-height:122px;padding:18px 20px}
+.kpi-card span{font:600 12.5px/1.2 "Rubik",system-ui,sans-serif;color:var(--slate)}
+.card-ink span{color:#9AA3B8}
+.kpi-card b{font:700 40px/1 "Rubik",system-ui,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.03em;margin-top:8px}
+.kpi-card.pri b{color:var(--cobalt)}
+.kpi-card.warn b{color:var(--am)}
+.swatch-row{display:flex;border-radius:8px;overflow:hidden;height:6px;margin-top:10px}
+.swatch-row i:nth-child(1){flex:1;background:#1D42C2}
+.swatch-row i:nth-child(2){flex:1;background:#050814}
+.swatch-row i:nth-child(3){flex:1;background:#7A8294}
+.swatch-row i:nth-child(4){flex:1;background:#DCE2F0}
+
+.kicker{display:block;font:600 11px/1 "Rubik",system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--cobalt);margin-bottom:6px}
+h2{margin:0;font:700 18px/1.2 "Rubik",system-ui,sans-serif;letter-spacing:-.02em}
+form{display:grid;gap:11px;margin-top:14px}
+.grid2{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+label{display:flex;flex-direction:column;gap:4px;font-size:12.5px;font-weight:500;color:var(--slate)}
+input,select,button{font:inherit;color:var(--ink);background:var(--mist);border:1px solid transparent;border-radius:var(--r-sm);padding:9px 12px;width:100%}
+input[name="plat_nomor"],input[name="uid_rfid"],input[name="nomor_induk"]{font-family:"Red Hat Mono",ui-monospace,monospace}
+input[name="plat_nomor"],input[name="uid_rfid"]{text-transform:uppercase}
+input:focus,select:focus{outline:none;background:var(--white);border-color:var(--cobalt);box-shadow:0 0 0 3px color-mix(in srgb,var(--cobalt) 22%,transparent)}
+button{cursor:pointer;width:auto;font-weight:600;font-size:12.5px;padding:6px 11px;border-radius:8px;transition:background-color 120ms}
+button:hover{background:var(--mist-hi)}
+button.p{background:var(--cobalt);color:#FFFFFF;width:100%;padding:12px 16px;font-size:14px;border-radius:var(--r-md);margin-top:4px}
+button.p:hover{background:var(--cobalt-hi)}
+button:focus-visible,a.btn:focus-visible{outline:3px solid #FFFFFF;outline-offset:2px}
+#msg{min-height:1.1em;margin-top:12px;font-size:13px}
+#msg:not(:empty){padding:10px 12px;border-radius:var(--r-sm)}
+.bad{color:var(--no);background:var(--no-bg)}
+.good{color:var(--ok);background:var(--ok-bg)}
+
+.wrap{overflow-x:auto;margin-top:14px;border:1px solid var(--bd);border-radius:14px}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:11px 12px;border-bottom:1px solid var(--bd);white-space:nowrap;font-size:13.5px}
+th{background:var(--mist);color:var(--slate);font:600 11px/1 "Rubik",system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase}
+tbody tr:last-child td{border-bottom:0}
+tbody tr:hover td{background:var(--mist)}
+td small{color:var(--slate);font-family:"Red Hat Mono",ui-monospace,monospace;font-size:11.5px}
+td.mono{font-family:"Red Hat Mono",ui-monospace,monospace;font-size:12.5px}
+.off td{color:var(--slate)}
+.pend{color:var(--am);font-weight:600}
+.act{display:flex;gap:6px;flex-wrap:nowrap}
+
+@media(max-width:960px){
+  .span-8,.span-4{grid-column:span 12}
+  .span-3{grid-column:span 6}
+}
+@media(max-width:560px){
+  main{padding:16px 10px 28px}
+  .divider{display:none}
+  .grid2{grid-template-columns:1fr}
+  .kpi-card b{font-size:32px}
+}
+</style>
+</head>
+<body>
+<main>
+  <header class="card span-12">
+    <div class="brand">
+      <span class="wordmark">E-LOG</span>
+      <span class="divider" aria-hidden="true"></span>
+      <div>
+        <h1>Admin · Data civitas</h1>
+        <p class="sub">E-Logbook Parkir RFID · Verifikasi &amp; penautan KTM</p>
+      </div>
+    </div>
+    <div class="links">
+      <a class="btn" href="/pos">Ke Pos Satpam</a>
+      <a class="btn" href="/api/v1/log.csv">Unduh CSV hari ini</a>
+    </div>
+  </header>
+
+  <section class="card span-3 kpi-card pri"><span>Total civitas</span><b id="kTotal">0</b><div class="swatch-row" aria-hidden="true"><i></i><i></i><i></i><i></i></div></section>
+  <section class="card card-mist span-3 kpi-card warn"><span>Menunggu verifikasi</span><b id="kPend">0</b></section>
+  <section class="card card-ink span-3 kpi-card"><span>Aktif</span><b id="kAktif">0</b></section>
+  <section class="card span-3 kpi-card"><span>Belum taut UID</span><b id="kNoUid">0</b></section>
+
+  <section class="card span-4">
+    <span class="kicker">Registrasi</span>
+    <h2>Daftarkan KTM dan plat nomor</h2>
+    <form id="f">
+      <label>Nama<input name="nama" required placeholder="Nama lengkap"></label>
+      <div class="grid2">
+        <label>Peran<select name="peran"><option>MAHASISWA</option><option>DOSEN</option><option>TENDIK</option></select></label>
+        <label>Jenis kendaraan<select name="jenis"><option>MOTOR</option><option>MOBIL</option></select></label>
+      </div>
+      <div class="grid2">
+        <label>NIM / NIDN / NIP<input name="nomor_induk" placeholder="Opsional"></label>
+        <label>Plat nomor<input name="plat_nomor" required placeholder="B 1122 RNW"></label>
+      </div>
+      <label>UID KTM (tap di reader USB)<input name="uid_rfid" autocomplete="off" placeholder="kosongkan jika belum ditautkan"></label>
+      <button class="p">Simpan</button>
+    </form>
+    <div id="msg" role="alert"></div>
+  </section>
+
+  <section class="card span-8">
+    <span class="kicker">Direktori</span>
+    <h2>Daftar civitas</h2>
+    <div class="wrap">
+      <table>
+        <thead><tr><th>Nama</th><th>Peran</th><th>Plat</th><th>UID KTM</th><th>Status</th><th></th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+<script>
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 async function A(u,m='GET',b){const r=await fetch('/api/v1/admin'+u,{method:m,headers:{'Content-Type':'application/json'},body:b&&JSON.stringify(b)});
  const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(typeof d.detail==='string'?d.detail:(d.detail?.[0]?.msg||'Input tidak valid'));return d}
 const say=(t,ok)=>{$('#msg').textContent=t;$('#msg').className=ok?'good':'bad'};
 async function load(){const d=await A('/pengguna');
- $('#rows').innerHTML=d.map(u=>`<tr class="${u.aktif?'':'off'}"><td>${esc(u.nama)}<br><small>${esc(u.nomor_induk)}</small></td><td>${u.peran}</td><td>${esc(u.plat)} (${u.jenis})</td>
- <td>${u.uid_rfid?esc(u.uid_rfid):'<span class="pend">Belum ditautkan</span>'}</td><td>${u.status_verifikasi==='MENUNGGU'?'<span class="pend">Menunggu verifikasi</span>':u.status_verifikasi==='DITOLAK'?'Ditolak':(u.aktif?'Aktif':'Nonaktif')}</td>
- <td>${u.status_verifikasi==='MENUNGGU'?`<button data-a="ver" data-id="${u.id}" data-s="DISETUJUI">Setujui</button> <button data-a="ver" data-id="${u.id}" data-s="DITOLAK">Tolak</button> `:''}<button data-a="uid" data-id="${u.id}">${u.uid_rfid?'Ganti/lepas UID':'Taut UID'}</button> <button data-a="aktif" data-id="${u.id}" data-v="${u.aktif}">${u.aktif?'Nonaktifkan':'Aktifkan'}</button></td></tr>`).join('')||'<tr><td colspan=6>Belum ada civitas terdaftar.</td></tr>'}
+ $('#kTotal').textContent=d.length;
+ $('#kPend').textContent=d.filter(u=>u.status_verifikasi==='MENUNGGU').length;
+ $('#kAktif').textContent=d.filter(u=>u.aktif&&u.status_verifikasi==='DISETUJUI').length;
+ $('#kNoUid').textContent=d.filter(u=>!u.uid_rfid).length;
+ $('#rows').innerHTML=d.map(u=>`<tr class="${u.aktif?'':'off'}"><td>${esc(u.nama)}<br><small>${esc(u.nomor_induk)}</small></td><td>${u.peran}</td><td class="mono">${esc(u.plat)} (${u.jenis})</td>
+ <td class="mono">${u.uid_rfid?esc(u.uid_rfid):'<span class="pend">Belum ditautkan</span>'}</td><td>${u.status_verifikasi==='MENUNGGU'?'<span class="pend">Menunggu verifikasi</span>':u.status_verifikasi==='DITOLAK'?'Ditolak':(u.aktif?'Aktif':'Nonaktif')}</td>
+ <td><div class="act">${u.status_verifikasi==='MENUNGGU'?`<button data-a="ver" data-id="${u.id}" data-s="DISETUJUI">Setujui</button><button data-a="ver" data-id="${u.id}" data-s="DITOLAK">Tolak</button>`:''}<button data-a="uid" data-id="${u.id}">${u.uid_rfid?'Ganti/lepas UID':'Taut UID'}</button><button data-a="aktif" data-id="${u.id}" data-v="${u.aktif}">${u.aktif?'Nonaktifkan':'Aktifkan'}</button></div></td></tr>`).join('')||'<tr><td colspan=6>Belum ada civitas terdaftar.</td></tr>'}
 $('#f').onsubmit=async e=>{e.preventDefault();const b=Object.fromEntries(new FormData(e.target));
  try{await A('/pengguna','POST',b);e.target.reset();say('Tersimpan.',1);load()}catch(x){say(x.message)}};
 $('#rows').onclick=async e=>{const t=e.target,id=t.dataset.id;if(!id)return;
@@ -40,4 +176,6 @@ $('#rows').onclick=async e=>{const t=e.target,id=t.dataset.id;if(!id)return;
  else if(t.dataset.a==='ver'){const b={status_verifikasi:t.dataset.s};if(b.status_verifikasi==='DITOLAK'){const r=prompt('Alasan penolakan (tampil di portal):');if(!r)return;b.catatan_admin=r}await A('/pengguna/'+id,'PATCH',b)}
  else await A('/pengguna/'+id,'PATCH',{aktif:t.dataset.v!=='true'});say('Diperbarui.',1);load()}catch(x){say(x.message)}};
 load();
-</script></body></html>
+</script>
+</body>
+</html>

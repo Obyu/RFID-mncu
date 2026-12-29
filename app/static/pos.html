@@ -1,57 +1,220 @@
 <!doctype html>
-<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Pos Satpam · E-Logbook</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700&family=Red+Hat+Mono:wght@500;700&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#eceff1;--pn:#fff;--tx:#14171c;--mu:#5d6672;--bd:#d3d8dd;--ok:#1a7f45;--out:#1d4ed8;--no:#c62828;--am:#f2a900}
-body.malam{--bg:#0d1014;--pn:#171b21;--tx:#e8eaed;--mu:#9aa4b0;--bd:#2a3038;--ok:#2fb86b;--out:#5b8def;--no:#ef5350}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.4 system-ui,sans-serif}
-main{max-width:1100px;margin:0 auto;padding:16px;display:grid;gap:14px}
-header,.bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap}header h1{font-size:18px;margin:0 auto 0 0}
-button,input,select,a.btn{font:inherit;color:inherit;background:var(--pn);border:1px solid var(--bd);border-radius:6px;padding:8px 12px;text-decoration:none}
-button{cursor:pointer}:focus-visible{outline:3px solid var(--am);outline-offset:1px}
-#rfid{flex:1;min-width:220px;font-size:20px;padding:14px}
-#banner{border-radius:10px;overflow:hidden;background:var(--pn);border:1px solid var(--bd)}
-.plat{margin:18px auto 0;width:min(520px,90%);background:#111;color:#f5f5f0;border:4px solid #f5f5f0;outline:4px solid #111;border-radius:10px;text-align:center;font:700 clamp(44px,9vw,84px)/1.15 "Arial Narrow","Roboto Condensed",sans-serif;letter-spacing:.06em}
-.info{text-align:center;padding:10px 12px 18px;font-size:20px}
-.st{padding:10px;text-align:center;font-size:22px;font-weight:700;color:#fff;background:var(--mu)}
-.check_in .st{background:var(--ok)}.check_out .st{background:var(--out)}.deny .st{background:var(--no)}
-.kpi{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.kpi div{background:var(--pn);border:1px solid var(--bd);border-radius:8px;padding:10px 14px;color:var(--mu)}.kpi b{display:block;font-size:26px;color:var(--tx)}
-.wrap{overflow-x:auto}table{width:100%;border-collapse:collapse;background:var(--pn)}th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--bd);white-space:nowrap}
-tr.over td{background:color-mix(in srgb,var(--am) 28%,transparent);font-weight:600}
-.tabs button[aria-pressed=true]{background:var(--tx);color:var(--bg)}
-dialog{background:var(--pn);color:var(--tx);border:1px solid var(--bd);border-radius:10px;width:min(380px,92vw)}dialog label{display:block;margin:8px 0}dialog input,dialog select{width:100%;margin-top:4px}
-#err{color:var(--no);min-height:1.2em}
-@media(max-width:640px){.kpi{grid-template-columns:repeat(2,1fr)}}
-</style></head><body>
+:root{
+  --canvas:linear-gradient(135deg,#254EDB 0%,#17349E 58%,#102572 100%);
+  --cobalt:#1D42C2;--cobalt-hi:#1635A0;
+  --ink:#050814;--slate:#7A8294;--mist:#E8ECF5;--mist-hi:#DCE2F0;
+  --white:#FFFFFF;--bd:#E2E7F2;
+  --ok:#15803D;--ok-bg:#DCFCE7;
+  --out:#1D42C2;--out-bg:#DBEAFE;
+  --no:#B91C1C;--no-bg:#FEE2E2;
+  --am:#B45309;--am-bg:#FEF3C7;
+  --r-xl:22px;--r-md:12px;--r-sm:10px;
+  --shadow:0 18px 42px rgba(5,8,20,.22);
+}
+body.malam{
+  --canvas:linear-gradient(135deg,#0D1A4A 0%,#080F2D 60%,#040716 100%);
+  --cobalt:#4D74FF;--cobalt-hi:#3B62F0;
+  --ink:#F1F5F9;--slate:#9AA3B8;--mist:#1B243F;--mist-hi:#243054;
+  --white:#11182D;--bd:#243054;
+  --ok:#4ADE80;--ok-bg:#143622;
+  --out:#60A5FA;--out-bg:#172554;
+  --no:#F87171;--no-bg:#451A1A;
+  --am:#FCD34D;--am-bg:#3F2D0B;
+  --shadow:0 18px 42px rgba(0,0,0,.45);
+}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:var(--canvas);color:var(--ink);font:14.5px/1.45 "Rubik",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+main{max-width:1280px;margin:0 auto;padding:24px 16px 36px;display:grid;grid-template-columns:repeat(12,1fr);gap:18px}
+
+.card{background:var(--white);border-radius:var(--r-xl);padding:20px;box-shadow:var(--shadow)}
+.card-mist{background:var(--mist)}
+.card-ink{background:#050814;color:#FFFFFF}
+.span-12{grid-column:span 12}
+.span-7{grid-column:span 7}
+.span-5{grid-column:span 5}
+
+header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:15px 22px}
+.brand{display:flex;align-items:center;gap:14px;margin-right:auto}
+.wordmark{font:700 24px/1 "Rubik",system-ui,sans-serif;letter-spacing:-.04em;color:var(--cobalt)}
+.divider{width:1.5px;height:26px;background:var(--bd)}
+header h1{margin:0;font:700 18px/1.2 "Rubik",system-ui,sans-serif;color:var(--ink)}
+.sub{margin:2px 0 0;color:var(--slate);font-size:12.5px}
+.actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+
+button,input,select,a.btn{font:inherit;color:var(--ink);background:var(--mist);border:1px solid transparent;border-radius:var(--r-sm);padding:9px 14px;text-decoration:none;transition:background-color 120ms,border-color 120ms}
+button,a.btn{cursor:pointer;font-weight:600;font-size:13.5px}
+button:hover,a.btn:hover{background:var(--mist-hi)}
+button.pri{background:var(--cobalt);color:#FFFFFF}
+button.pri:hover{background:var(--cobalt-hi)}
+button:focus-visible,input:focus-visible,select:focus-visible,a.btn:focus-visible{outline:3px solid #FFFFFF;outline-offset:2px}
+
+.scan-card{display:flex;flex-direction:column;gap:14px}
+.scan-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.kicker{font:600 11px/1 "Rubik",system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--cobalt)}
+#rfid{width:100%;font:500 17px "Red Hat Mono",ui-monospace,monospace;padding:14px 16px;border-radius:var(--r-md);background:var(--mist);border:1px solid var(--bd);color:var(--ink)}
+#rfid::placeholder{font-family:"Rubik",system-ui,sans-serif;font-size:14.5px;color:var(--slate)}
+#rfid:focus{outline:none;background:var(--white);border-color:var(--cobalt);box-shadow:0 0 0 3px color-mix(in srgb,var(--cobalt) 22%,transparent)}
+#err{min-height:0;font-size:13px;font-weight:500;color:var(--no)}
+#err:not(:empty){padding:10px 14px;border-radius:var(--r-sm);background:var(--no-bg)}
+
+.banner-wrap{border-radius:16px;overflow:hidden;background:var(--mist);display:flex;flex-direction:column;justify-content:space-between;min-height:178px;border:1px solid var(--bd)}
+.standby{margin:auto;text-align:center;padding:24px 16px;color:var(--slate);font-size:14px}
+.standby b{display:block;font:700 28px/1.1 "Rubik",system-ui,sans-serif;color:var(--ink);margin-bottom:4px;letter-spacing:-.02em}
+#banner{display:flex;flex-direction:column;flex:1;justify-content:space-between}
+.plat{margin:20px auto 0;width:min(420px,90%);background:#050814;color:#F8FAFC;border:4px solid #FFFFFF;outline:3px solid #050814;border-radius:10px;text-align:center;padding:4px 10px;font:700 clamp(34px,5vw,54px)/1.12 "Red Hat Mono",ui-monospace,monospace;letter-spacing:.06em}
+.info{text-align:center;padding:10px 14px 14px;font-size:15.5px;font-weight:500;color:var(--ink)}
+.st{padding:11px;text-align:center;font:700 15px "Rubik",system-ui,sans-serif;letter-spacing:.06em;color:#FFFFFF;background:var(--slate)}
+.check_in .st{background:var(--ok);color:#FFFFFF}
+.check_out .st{background:var(--out);color:#FFFFFF}
+.deny .st{background:var(--no);color:#FFFFFF}
+body.malam .check_in .st{color:#052e16}
+body.malam .check_out .st{color:#0c1c3a}
+body.malam .deny .st{color:#3b0a0a}
+
+.kpi{display:grid;grid-template-columns:repeat(2,1fr);gap:18px}
+.kpi-card{display:flex;flex-direction:column;justify-content:space-between;min-height:140px;padding:20px}
+.kpi-card span{font:600 12.5px/1.2 "Rubik",system-ui,sans-serif;color:var(--slate)}
+.card-ink span{color:#9AA3B8}
+.kpi-card b{font:700 44px/1 "Rubik",system-ui,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.03em;margin-top:8px}
+.kpi-card.pri b{color:var(--cobalt)}
+.kpi-card.warn b{color:var(--am)}
+.kpi-card.err b{color:#F87171}
+.swatch-mini{display:flex;gap:4px;margin-top:8px}
+.swatch-mini i{height:5px;flex:1;border-radius:99px;background:var(--mist-hi)}
+.swatch-mini i.on{background:var(--cobalt)}
+.card-mist .swatch-mini i{background:rgba(5,8,20,.14)}
+.card-mist .swatch-mini i.on{background:#050814}
+.card-ink .swatch-mini i{background:rgba(255,255,255,.16)}
+.card-ink .swatch-mini i.on{background:#F87171}
+
+.table-head{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:14px}
+.tabs{display:inline-flex;gap:4px;padding:4px;border-radius:var(--r-md);background:var(--mist)}
+.tabs button{border:0;background:transparent;padding:8px 14px;border-radius:9px;font-size:13px;color:var(--slate)}
+.tabs button[aria-pressed=true]{background:var(--cobalt);color:#FFFFFF}
+#q{min-width:230px;padding:9px 14px;background:var(--mist);border:1px solid var(--bd)}
+#q:focus{outline:none;background:var(--white);border-color:var(--cobalt)}
+.wrap{overflow-x:auto;border:1px solid var(--bd);border-radius:14px}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:12px 14px;border-bottom:1px solid var(--bd);white-space:nowrap;font-size:14px}
+th{background:var(--mist);color:var(--slate);font:600 11.5px/1 "Rubik",system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase}
+tbody tr:last-child td{border-bottom:0}
+tbody tr:hover td{background:var(--mist)}
+td.mono{font-family:"Red Hat Mono",ui-monospace,monospace;font-size:13px}
+tr.over td{background:var(--am-bg);color:var(--am);font-weight:600}
+td button{padding:6px 12px;font-size:12.5px;background:var(--no-bg);color:var(--no);border-radius:8px}
+td button:hover{filter:brightness(.96);background:var(--no-bg)}
+
+dialog{background:var(--white);color:var(--ink);border:0;border-radius:var(--r-xl);padding:24px;width:min(400px,92vw);box-shadow:0 24px 60px rgba(0,0,0,.32)}
+dialog::backdrop{background:rgba(5,8,20,.56)}
+dialog b{display:block;font:700 19px "Rubik",system-ui,sans-serif;margin-bottom:12px}
+dialog label{display:block;margin:10px 0;color:var(--slate);font-size:12.5px;font-weight:500}
+dialog input,dialog select{width:100%;margin-top:4px;border:1px solid var(--bd)}
+dialog .bar{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
+
+@media(max-width:920px){
+  .span-7,.span-5{grid-column:span 12}
+}
+@media(max-width:560px){
+  main{padding:16px 10px 28px}
+  .divider{display:none}
+  .kpi-card b{font-size:34px}
+  #q{width:100%;min-width:0}
+}
+</style>
+</head>
+<body>
 <main>
-<header><h1>Pos Satpam</h1>
-<button id="bTamu">+ Tamu (F2)</button><button id="bLupa">Lupa kartu (F4)</button>
-<a class="btn" href="/api/v1/log.csv">Unduh CSV hari ini</a><button id="bMalam" aria-pressed="false">Mode malam</button></header>
-<div class="bar"><input id="rfid" autocomplete="off" placeholder="Tempelkan KTM di reader, atau ketik UID lalu Enter"></div>
-<div id="err" role="alert"></div>
-<section id="banner" hidden><div class="plat" id="bPlat"></div><div class="info" id="bInfo"></div><div class="st" id="bSt"></div></section>
-<section class="kpi"><div><b id="kMotor">0</b>Motor di dalam</div><div><b id="kMobil">0</b>Mobil di dalam</div><div><b id="kOver">0</b>Lewat 12 jam</div><div><b id="kTolak">0</b>Ditolak hari ini</div></section>
-<div class="bar tabs"><button data-t="DI_DALAM" aria-pressed="true">Sedang di dalam</button><button data-t="SELESAI" aria-pressed="false">Riwayat</button><button data-t="DITOLAK" aria-pressed="false">Kartu ditolak</button>
-<input id="q" placeholder="Cari nama atau plat" style="margin-left:auto"></div>
-<div class="wrap"><table><thead><tr><th>Plat</th><th>Nama</th><th>Peran</th><th>Masuk</th><th>Keluar</th><th>Durasi</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
+  <header class="card span-12">
+    <div class="brand">
+      <span class="wordmark">E-LOG</span>
+      <span class="divider" aria-hidden="true"></span>
+      <div>
+        <h1>Pos Satpam</h1>
+        <p class="sub">E-Logbook Parkir RFID · POS-01</p>
+      </div>
+    </div>
+    <div class="actions">
+      <button id="bTamu" class="pri">+ Tamu (F2)</button>
+      <button id="bLupa">Lupa kartu (F4)</button>
+      <a class="btn" href="/api/v1/log.csv">Unduh CSV hari ini</a>
+      <button id="bMalam" aria-pressed="false">Mode malam</button>
+    </div>
+  </header>
+
+  <section class="card span-7 scan-card">
+    <div class="scan-top">
+      <span class="kicker">Tap Kartu KTM · Masuk / Keluar</span>
+      <span class="sub" style="font-family:'Red Hat Mono',monospace">POS-01</span>
+    </div>
+    <input id="rfid" autocomplete="off" placeholder="Tempelkan KTM di reader, atau ketik UID lalu Enter">
+    <div id="err" role="alert"></div>
+    <div class="banner-wrap">
+      <div id="standby" class="standby"><b>Siap Scan</b>Tempelkan kartu KTM untuk menampilkan plat nomor &amp; status.</div>
+      <section id="banner" hidden><div class="plat" id="bPlat"></div><div class="info" id="bInfo"></div><div class="st" id="bSt"></div></section>
+    </div>
+  </section>
+
+  <section class="span-5 kpi" aria-label="Ringkasan parkir">
+    <div class="card kpi-card pri"><span>Motor di dalam</span><b id="kMotor">0</b><div class="swatch-mini" aria-hidden="true"><i class="on"></i><i></i><i></i></div></div>
+    <div class="card card-mist kpi-card"><span>Mobil di dalam</span><b id="kMobil">0</b><div class="swatch-mini" aria-hidden="true"><i class="on"></i><i class="on"></i><i></i></div></div>
+    <div class="card kpi-card warn"><span>Lewat 12 jam</span><b id="kOver">0</b><div class="swatch-mini" aria-hidden="true"><i></i><i></i><i></i></div></div>
+    <div class="card card-ink kpi-card err"><span>Ditolak hari ini</span><b id="kTolak">0</b><div class="swatch-mini" aria-hidden="true"><i class="on"></i><i></i><i></i></div></div>
+  </section>
+
+  <section class="card span-12">
+    <div class="table-head">
+      <div class="tabs">
+        <button data-t="DI_DALAM" aria-pressed="true">Sedang di dalam</button>
+        <button data-t="SELESAI" aria-pressed="false">Riwayat</button>
+        <button data-t="DITOLAK" aria-pressed="false">Kartu ditolak</button>
+      </div>
+      <input id="q" placeholder="Cari nama atau plat">
+    </div>
+    <div class="wrap">
+      <table>
+        <thead><tr><th>Plat</th><th>Nama</th><th>Peran</th><th>Masuk</th><th>Keluar</th><th>Durasi</th><th></th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </section>
 </main>
-<dialog id="dTamu"><form method="dialog" id="fTamu"><b>Catat tamu masuk</b>
-<label>Nama tamu<input name="nama_tamu" required></label><label>Plat nomor<input name="plat_nomor" required placeholder="B 1234 XYZ"></label>
-<label>Jenis<select name="jenis"><option>MOTOR</option><option>MOBIL</option></select></label><label>Keperluan<input name="keperluan" required></label>
-<div class="bar"><button value="ok">Catat masuk</button><button value="x" formnovalidate>Batal</button></div></form></dialog>
+
+<dialog id="dTamu">
+  <form method="dialog" id="fTamu">
+    <b>Catat tamu masuk</b>
+    <label>Nama tamu<input name="nama_tamu" required></label>
+    <label>Plat nomor<input name="plat_nomor" required placeholder="B 1234 XYZ"></label>
+    <label>Jenis<select name="jenis"><option>MOTOR</option><option>MOBIL</option></select></label>
+    <label>Keperluan<input name="keperluan" required></label>
+    <div class="bar">
+      <button value="x" formnovalidate>Batal</button>
+      <button value="ok" class="pri">Catat masuk</button>
+    </div>
+  </form>
+</dialog>
+
 <script>
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 let tab='DI_DALAM',AC;
 async function J(u,b){const r=await fetch('/api/v1'+u,b?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}:{});
  const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(typeof d.detail==='string'?d.detail:'Input tidak valid');return d}
 function beep(f,n){AC=AC||new AudioContext();for(let i=0;i<n;i++){const o=AC.createOscillator();o.connect(AC.destination);o.frequency.value=f;o.start(AC.currentTime+i*.25);o.stop(AC.currentTime+i*.25+.15)}}
-function show(e){$('#banner').hidden=false;$('#banner').className=e.action;
+function show(e){$('#standby').hidden=true;$('#banner').hidden=false;$('#banner').className=e.action;
  $('#bPlat').textContent=e.plat||'— — —';$('#bInfo').textContent=e.nama+(e.peran?' · '+e.peran:'')+(e.reason?' ('+e.reason+')':'');
  $('#bSt').textContent={check_in:'MASUK',check_out:'KELUAR',deny:'DITOLAK'}[e.action]+' · '+e.waktu;
  e.action==='check_in'?beep(880,1):e.action==='check_out'?beep(660,2):beep(220,3)}
 async function load(){try{const s=await J('/stats');$('#kMotor').textContent=s.motor;$('#kMobil').textContent=s.mobil;$('#kOver').textContent=s.overstay;$('#kTolak').textContent=s.ditolak;
  const d=await J('/log?status='+tab+'&q='+encodeURIComponent($('#q').value));
- $('#rows').innerHTML=d.map(r=>`<tr class="${r.overstay?'over':''}"><td>${esc(r.plat)}</td><td>${esc(r.nama)}</td><td>${esc(r.peran)}</td><td>${r.masuk}</td><td>${r.keluar}</td><td>${r.status==='DITOLAK'?esc(r.catatan):Math.floor(r.durasi_menit/60)+'j '+r.durasi_menit%60+'m'}</td><td>${r.status==='DI_DALAM'?`<button data-f="${r.id}">Keluarkan</button>`:''}</td></tr>`).join('')||'<tr><td colspan=7>Belum ada data.</td></tr>'}catch(e){$('#err').textContent=e.message}}
+ $('#rows').innerHTML=d.map(r=>`<tr class="${r.overstay?'over':''}"><td class="mono">${esc(r.plat)}</td><td>${esc(r.nama)}</td><td>${esc(r.peran)}</td><td class="mono">${esc(r.masuk)}</td><td class="mono">${esc(r.keluar)}</td><td class="mono">${r.status==='DITOLAK'?esc(r.catatan):Math.floor(r.durasi_menit/60)+'j '+r.durasi_menit%60+'m'}</td><td>${r.status==='DI_DALAM'?`<button data-f="${r.id}">Keluarkan</button>`:''}</td></tr>`).join('')||'<tr><td colspan=7>Belum ada data.</td></tr>'}catch(e){$('#err').textContent=e.message}}
 const run=async f=>{$('#err').textContent='';try{show(await f());load()}catch(e){$('#err').textContent=e.message;beep(220,3)}};
 $('#rfid').onkeydown=e=>{if(e.key!=='Enter')return;const uid=e.target.value.trim();e.target.value='';if(uid)run(()=>J('/tap',{device_code:'POS-01',uid}))};
 $('#rows').onclick=e=>{const id=e.target.dataset.f;if(!id)return;const c=prompt('Alasan force checkout (wajib):');if(c)run(()=>J('/force-checkout',{log_id:+id,catatan:c}))};
@@ -65,46 +228,24 @@ $('#bMalam').onclick=e=>{document.body.classList.toggle('malam');e.target.setAtt
 document.addEventListener('click',e=>{if(!e.target.closest('dialog,#q,button,a'))$('#rfid').focus()});
 async function conn(){
  try {
-   // Minta tiket melalui endpoint yang membutuhkan login.
-   const r = await fetch('/api/v1/ws-ticket', {
-     method: 'POST',
-     credentials: 'same-origin'
-   });
-
+   const r = await fetch('/api/v1/ws-ticket', { method: 'POST', credentials: 'same-origin' });
    const d = await r.json().catch(() => ({}));
-
-   if (!r.ok || !d.ticket) {
-     throw new Error(d.detail || 'Gagal mendapatkan tiket WebSocket');
-   }
-
-   const w = new WebSocket(
-     (location.protocol === 'https:' ? 'wss://' : 'ws://')
-     + location.host + '/ws'
-   );
-
-   // Kirim tiket saat koneksi terbuka.
-   w.onopen = () => {
-     if (w.readyState === WebSocket.OPEN) {
-       w.send(d.ticket);
-     }
+   if (!r.ok || !d.ticket) throw new Error(d.detail || 'Gagal mendapatkan tiket WebSocket');
+   const w = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
+   w.onopen = () => { if (w.readyState === WebSocket.OPEN) w.send(d.ticket); };
+   w.onmessage = m => {
+     const e = JSON.parse(m.data);
+     if (e.type === 'authenticated') return;
+     if (e.device !== 'POS-01') show(e);
+     load();
    };
-
-    w.onmessage = m => {
-    const e = JSON.parse(m.data);
-
-    // Abaikan pesan konfirmasi autentikasi.
-    if (e.type === 'authenticated') return;
-
-    if (e.device !== 'POS-01') show(e);
-    load();
-    };
-
    w.onclose = () => setTimeout(conn, 2000);
-
  } catch (e) {
    $('#err').textContent = 'WebSocket: ' + e.message;
    setTimeout(conn, 5000);
  }
 }
 conn();load();setInterval(load,30000);$('#rfid').focus();
-</script></body></html>
+</script>
+</body>
+</html>
