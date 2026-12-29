@@ -147,6 +147,7 @@ dialog .bar{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
       <button id="bLupa">Lupa kartu (F4)</button>
       <a class="btn" href="/api/v1/log.csv">Unduh CSV hari ini</a>
       <button id="bMalam" aria-pressed="false">Mode malam</button>
+      <button id="bLogout">Keluar</button>
     </div>
   </header>
 
@@ -225,6 +226,7 @@ document.onkeydown=e=>{if(e.key==='F2'){e.preventDefault();$('#bTamu').click()}i
 document.querySelectorAll('.tabs [data-t]').forEach(b=>b.onclick=()=>{tab=b.dataset.t;document.querySelectorAll('.tabs [data-t]').forEach(x=>x.setAttribute('aria-pressed',x===b));load()});
 $('#q').oninput=load;
 $('#bMalam').onclick=e=>{document.body.classList.toggle('malam');e.target.setAttribute('aria-pressed',document.body.classList.contains('malam'))};
+$('#bLogout').onclick=async()=>{await fetch('/api/v1/logout',{method:'POST',credentials:'same-origin'});location.href='/login'};
 document.addEventListener('click',e=>{if(!e.target.closest('dialog,#q,button,a'))$('#rfid').focus()});
 async function conn(){
  try {

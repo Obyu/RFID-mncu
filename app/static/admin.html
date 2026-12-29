@@ -118,6 +118,7 @@ td.mono{font-family:"Red Hat Mono",ui-monospace,monospace;font-size:12.5px}
     <div class="links">
       <a class="btn" href="/pos">Ke Pos Satpam</a>
       <a class="btn" href="/api/v1/log.csv">Unduh CSV hari ini</a>
+      <button id="bLogout" type="button" style="font-size:13.5px;padding:9px 14px;border-radius:var(--r-sm)">Keluar</button>
     </div>
   </header>
 
@@ -175,6 +176,7 @@ $('#rows').onclick=async e=>{const t=e.target,id=t.dataset.id;if(!id)return;
  try{if(t.dataset.a==='uid'){const v=prompt('Tap KTM di reader lalu Enter. Kosongkan untuk melepas kartu:');if(v===null)return;await A('/pengguna/'+id,'PATCH',{uid_rfid:v.trim()||null})}
  else if(t.dataset.a==='ver'){const b={status_verifikasi:t.dataset.s};if(b.status_verifikasi==='DITOLAK'){const r=prompt('Alasan penolakan (tampil di portal):');if(!r)return;b.catatan_admin=r}await A('/pengguna/'+id,'PATCH',b)}
  else await A('/pengguna/'+id,'PATCH',{aktif:t.dataset.v!=='true'});say('Diperbarui.',1);load()}catch(x){say(x.message)}};
+$('#bLogout').onclick=async()=>{await fetch('/api/v1/logout',{method:'POST',credentials:'same-origin'});location.href='/login'};
 load();
 </script>
 </body>

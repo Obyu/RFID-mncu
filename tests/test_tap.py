@@ -719,3 +719,66 @@ def test_ws_ticket_tanpa_login_ditolak(client):
     response = client.post("/api/v1/ws-ticket")
 
     assert response.status_code == 401
+
+
+def test_halaman_terproteksi_redirect_ke_login(client):
+    pos = client.get("/pos", follow_redirects=False)
+    admin = client.get("/admin", follow_redirects=False)
+    login_page = client.get("/login")
+
+    assert pos.status_code == 303
+    assert pos.headers["location"] == "/login?next=/pos"
+    assert admin.status_code == 303
+    assert admin.headers["location"] == "/login?next=/admin"
+    assert login_page.status_code == 200
+    assert "text/html" in login_page.headers["content-type"]
+    assert "loginForm" in login_page.text
+
+
+def test_login_salah_tanpa_header_basic(client, testing_session_local):
+    buat_petugas(testing_session_local, "satpam", "SATPAM")
+
+    response = client.post(
+        "/api/v1/login",
+        json={"username": "satpam", "password": "salah"},
+    )
+
+    assert response.status_code == 401
+    assert "www-authenticate" not in response.headers
+
+
+def test_login_sesi_admin_dan_logout(client, testing_session_local):
+    buat_petugas(testing_session_local, "admin", "ADMIN_IT")
+    buat_pengguna(testing_session_local)
+
+    res = client.post(
+        "/api/v1/login",
+        json={"username": "admin", "password": "test123", "next": "https://evil.example"},
+    )
+    assert res.status_code == 200
+    assert res.json()["redirect"] == "/admin"
+    assert main.SESSION_COOKIE in res.cookies
+
+    assert client.get("/admin").status_code == 200
+    assert client.get("/api/v1/admin/pengguna").status_code == 200
+    assert client.get("/api/v1/auth/me").json()["username"] == "admin"
+    assert client.post("/api/v1/tap", json={"device_code": "POS-01", "uid": "A1B2C3D4"}).status_code == 200
+
+    out = client.post("/api/v1/logout")
+    assert out.status_code == 200
+    assert client.get("/api/v1/auth/me").status_code == 401
+
+
+def test_login_sesi_satpam_terbatas_ke_pos(client, testing_session_local):
+    buat_petugas(testing_session_local, "satpam", "SATPAM")
+
+    res = client.post(
+        "/api/v1/login",
+        json={"username": "satpam", "password": "test123", "next": "/admin"},
+    )
+    assert res.status_code == 200
+    assert res.json()["redirect"] == "/pos"
+    assert client.get("/pos").status_code == 200
+    assert client.get("/admin").status_code == 403
+    assert client.get("/api/v1/admin/pengguna").status_code == 403
+

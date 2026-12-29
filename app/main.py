@@ -6,14 +6,15 @@ import asyncio
 import time as clock
 from threading import Lock
 from contextlib import asynccontextmanager
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 from typing import Literal
+from urllib.parse import quote
 from dotenv import load_dotenv
-from fastapi import Depends, FastAPI, Header, HTTPException, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, RedirectResponse, StreamingResponse
+from fastapi import Cookie, Depends, FastAPI, Header, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, StreamingResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import ForeignKey, String, create_engine, func, or_, select
+from sqlalchemy import ForeignKey, String, create_engine, delete, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 
@@ -71,6 +72,12 @@ class Petugas(Base):
     nama: Mapped[str] = mapped_column(String(100))
     role: Mapped[str] = mapped_column(String(20))  # SATPAM / ADMIN_IT
     aktif: Mapped[bool] = mapped_column(default=True)
+
+class SesiLogin(Base):
+    __tablename__ = "sesi_login"
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    petugas_id: Mapped[int] = mapped_column(ForeignKey("petugas.id", ondelete="CASCADE"), index=True)
+    expires_at: Mapped[datetime] = mapped_column(index=True)
 
 
 # ---------- Helper ----------
@@ -168,31 +175,103 @@ def fmt_plat(p):
 def get_db():
     with SessionLocal() as db: yield db
 
-basic = HTTPBasic()
+SESSION_COOKIE = "elog_session"
+SESSION_TTL = timedelta(hours=12)
+
+def _hash_token(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+def _petugas_dari_sesi(token: str | None, db: Session) -> Petugas | None:
+    if not token:
+        return None
+    sesi = db.get(SesiLogin, _hash_token(token))
+    if not sesi:
+        return None
+    if sesi.expires_at <= datetime.now():
+        db.delete(sesi)
+        db.commit()
+        return None
+    p = db.get(Petugas, sesi.petugas_id)
+    if not p or not p.aktif:
+        db.delete(sesi)
+        db.commit()
+        return None
+    return p
+
+def _buat_sesi(db: Session, petugas_id: int) -> str:
+    now = datetime.now()
+    db.execute(delete(SesiLogin).where(SesiLogin.expires_at <= now))
+    token = secrets.token_urlsafe(32)
+    db.add(SesiLogin(token_hash=_hash_token(token), petugas_id=petugas_id, expires_at=now + SESSION_TTL))
+    db.commit()
+    return token
+
+def _hapus_sesi(db: Session, token: str | None) -> None:
+    if not token:
+        return
+    db.execute(delete(SesiLogin).where(SesiLogin.token_hash == _hash_token(token)))
+    db.commit()
+
+def _next_aman(target: str | None, role: str) -> str:
+    default = "/admin" if role == "ADMIN_IT" else "/pos"
+    if target in ("/pos", "/admin"):
+        if target == "/admin" and role != "ADMIN_IT":
+            return "/pos"
+        return target
+    return default
+
+def _verifikasi_petugas(username: str, password: str, db: Session) -> Petugas | None:
+    p = db.scalar(select(Petugas).where(Petugas.username == username, Petugas.aktif))
+    if not p or not verify_password(password, p.password_hash):
+        return None
+    # Migrasi otomatis hash lama setelah login berhasil.
+    if not p.password_hash.startswith("pbkdf2_sha256$"):
+        p.password_hash = hp(password)
+        db.commit()
+    return p
+
+def _ambil_petugas_opsional(
+    db: Session,
+    c: HTTPBasicCredentials | None,
+    session_token: str | None,
+) -> Petugas | None:
+    p = _petugas_dari_sesi(session_token, db)
+    if p:
+        return p
+    if c:
+        return _verifikasi_petugas(c.username, c.password, db)
+    return None
+
+basic = HTTPBasic(auto_error=False)
 def login(*roles):
-    def dep(c: HTTPBasicCredentials = Depends(basic), db: Session = Depends(get_db)):
-        p = db.scalar(select(Petugas).where(Petugas.username == c.username, Petugas.aktif))
-        if not p or not verify_password(c.password, p.password_hash):
+    def dep(
+        c: HTTPBasicCredentials | None = Depends(basic),
+        session_token: str | None = Cookie(None, alias=SESSION_COOKIE),
+        db: Session = Depends(get_db),
+    ):
+        p = _ambil_petugas_opsional(db, c, session_token)
+        if not p:
             raise HTTPException(
                 401,
                 "Login salah",
                 headers={"WWW-Authenticate": "Basic"},
             )
-
-        # Migrasi otomatis hash lama setelah login berhasil.
-        if not p.password_hash.startswith("pbkdf2_sha256$"):
-            p.password_hash = hp(c.password)
-            db.commit()
         if p.role not in roles: raise HTTPException(403, "Tidak punya akses")
         return p
     return dep
 pos_user, admin_user = login("SATPAM", "ADMIN_IT"), login("ADMIN_IT")
 
 basic_opt = HTTPBasic(auto_error=False)
-def tap_auth(x_device_key: str | None = Header(None), c: HTTPBasicCredentials | None = Depends(basic_opt),
-             db: Session = Depends(get_db)):
+def tap_auth(
+    x_device_key: str | None = Header(None),
+    c: HTTPBasicCredentials | None = Depends(basic_opt),
+    session_token: str | None = Cookie(None, alias=SESSION_COOKIE),
+    db: Session = Depends(get_db),
+):
     if x_device_key and secrets.compare_digest(x_device_key, DEVICE_KEY): return "mesin"
-    if c: return pos_user(c, db)
+    p = _petugas_dari_sesi(session_token, db)
+    if p and p.role in ("SATPAM", "ADMIN_IT"): return p
+    if c: return pos_user(c, session_token, db)
     raise HTTPException(401, "X-Device-Key salah", headers={"WWW-Authenticate": "Basic"})
 
 clients: set[WebSocket] = set()
@@ -262,6 +341,11 @@ class PenggunaIn(_V):
     plat_nomor: str
     jenis: Literal["MOTOR", "MOBIL"] = "MOTOR"
     uid_rfid: str | None = None
+class LoginIn(BaseModel):
+    username: str = Field(min_length=1, max_length=50)
+    password: str = Field(min_length=1, max_length=200)
+    next: str | None = None
+
 class PenggunaUbah(_V):  # kirim hanya field yang diubah; uid_rfid: null = lepas kartu
     nama: str | None = None
     nomor_induk: str | None = None
@@ -289,10 +373,94 @@ page = lambda f: FileResponse(os.path.join(STATIC, f))
 
 @app.get("/", include_in_schema=False)
 def root(): return RedirectResponse("/pos")
+
+@app.get("/login", include_in_schema=False)
+def login_page(
+    next: str | None = None,
+    session_token: str | None = Cookie(None, alias=SESSION_COOKIE),
+    db: Session = Depends(get_db),
+):
+    p = _petugas_dari_sesi(session_token, db)
+    if p:
+        return RedirectResponse(_next_aman(next, p.role), status_code=303)
+    return page("login.html")
+
+@app.get("/assets/mncu-logo.jpg", include_in_schema=False)
+def mncu_logo_asset():
+    return FileResponse(os.path.join(STATIC, "mncu-logo.jpg"), media_type="image/jpeg")
+
+@app.post("/api/v1/login")
+def api_login(b: LoginIn, request: Request, response: Response, db: Session = Depends(get_db)):
+    p = _verifikasi_petugas(b.username.strip(), b.password, db)
+    if not p:
+        raise HTTPException(401, "Username atau password salah.")
+    token = _buat_sesi(db, p.id)
+    is_https = request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https"
+    response.set_cookie(
+        key=SESSION_COOKIE,
+        value=token,
+        max_age=int(SESSION_TTL.total_seconds()),
+        httponly=True,
+        samesite="lax",
+        secure=is_https,
+        path="/",
+    )
+    return {
+        "username": p.username,
+        "nama": p.nama,
+        "role": p.role,
+        "redirect": _next_aman(b.next, p.role),
+    }
+
+@app.post("/api/v1/logout")
+def api_logout(
+    response: Response,
+    session_token: str | None = Cookie(None, alias=SESSION_COOKIE),
+    db: Session = Depends(get_db),
+):
+    _hapus_sesi(db, session_token)
+    response.delete_cookie(SESSION_COOKIE, path="/")
+    return {"ok": True}
+
+@app.get("/api/v1/auth/me")
+def api_me(p: Petugas = Depends(pos_user)):
+    return {"username": p.username, "nama": p.nama, "role": p.role}
+
+def _halaman_terproteksi(filename: str, roles: tuple[str, ...], next_path: str,
+                         c: HTTPBasicCredentials | None, session_token: str | None, db: Session):
+    p = _ambil_petugas_opsional(db, c, session_token)
+    if not p:
+        return RedirectResponse(f"/login?next={quote(next_path, safe='/')}", status_code=303)
+    if p.role not in roles:
+        return HTMLResponse(
+            "<!doctype html><html lang='id'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
+            "<title>Akses ditolak · E-Logbook</title>"
+            "<style>body{margin:0;min-height:100vh;display:grid;place-items:center;font:15px/1.5 system-ui,sans-serif;"
+            "background:linear-gradient(135deg,#254EDB,#102572);color:#050814;padding:16px}"
+            ".card{background:#fff;border-radius:22px;padding:28px;max-width:420px;box-shadow:0 18px 42px rgba(5,8,20,.22)}"
+            "a{display:inline-block;margin-top:14px;background:#1D42C2;color:#fff;text-decoration:none;padding:10px 16px;border-radius:10px;font-weight:600}</style>"
+            "</head><body><div class='card'><h1 style='margin:0 0 8px;font-size:20px'>Akses ditolak</h1>"
+            "<p style='margin:0;color:#475569'>Akun Anda tidak memiliki izin untuk membuka halaman ini.</p>"
+            "<a href='/pos'>Kembali ke Pos Satpam</a></div></body></html>",
+            status_code=403,
+        )
+    return page(filename)
+
 @app.get("/pos", include_in_schema=False)
-def pos(_=Depends(pos_user)): return page("pos.html")
+def pos(
+    c: HTTPBasicCredentials | None = Depends(basic),
+    session_token: str | None = Cookie(None, alias=SESSION_COOKIE),
+    db: Session = Depends(get_db),
+):
+    return _halaman_terproteksi("pos.html", ("SATPAM", "ADMIN_IT"), "/pos", c, session_token, db)
+
 @app.get("/admin", include_in_schema=False)
-def admin(_=Depends(admin_user)): return page("admin.html")
+def admin(
+    c: HTTPBasicCredentials | None = Depends(basic),
+    session_token: str | None = Cookie(None, alias=SESSION_COOKIE),
+    db: Session = Depends(get_db),
+):
+    return _halaman_terproteksi("admin.html", ("ADMIN_IT",), "/admin", c, session_token, db)
 
 @app.post("/api/v1/ws-ticket")
 def buat_ws_ticket(_=Depends(pos_user)):
